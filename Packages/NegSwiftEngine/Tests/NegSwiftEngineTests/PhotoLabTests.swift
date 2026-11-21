@@ -4,6 +4,36 @@ import Testing
 
 /// Port of NegPy `tests/test_lab_logic.py` (saturation, skin, USM — not CLAHE/RL/glow).
 struct PhotoLabTests {
+    @Test func chromaDenoiseSkipsMonoAndTinySigma() {
+        #expect(PhotoLab.chromaDenoiseSigma(radius: 2.5, scaleFactor: 1, mono: true) == 0)
+        #expect(PhotoLab.chromaDenoiseSigma(radius: 2.5, scaleFactor: 0.05, mono: false) == 0)
+        #expect(PhotoLab.chromaDenoiseSigma(radius: 2.5, scaleFactor: 2, mono: false) == 5)
+        #expect(PhotoLab.renderScaleFactor(width: 3200, height: 2000) == 2)
+    }
+
+    @Test func chromaDenoiseFlattensChromaNoiseAndKeepsLightness() {
+        let w = 32
+        var pixels = [Float](repeating: 0, count: w * w * 3)
+        for i in 0..<(w * w) {
+            let jitter: Float = (i * 7919) % 2 == 0 ? 0.04 : -0.04
+            pixels[i * 3] = 0.4 + jitter
+            pixels[i * 3 + 1] = 0.4
+            pixels[i * 3 + 2] = 0.4 - jitter
+        }
+        let img = LinearRGBBuffer(width: w, height: w, pixels: pixels)
+        let out = PhotoLab.applyChromaDenoise(img, sigma: 2.5)
+        let labIn = WorkingLab.rgbToLab(img)
+        let labOut = WorkingLab.rgbToLab(out)
+        var chromaIn: Float = 0
+        var chromaOut: Float = 0
+        for i in 0..<(w * w) {
+            #expect(abs(labIn.pixels[i * 3] - labOut.pixels[i * 3]) < 0.05)
+            chromaIn += hypot(labIn.pixels[i * 3 + 1], labIn.pixels[i * 3 + 2])
+            chromaOut += hypot(labOut.pixels[i * 3 + 1], labOut.pixels[i * 3 + 2])
+        }
+        #expect(chromaOut < 0.25 * chromaIn)
+    }
+
     @Test func gaussianKernelMatchesVendorNegPy() {
         let k = PhotoLab.gaussianKernel1D(sigma: 1)
         let expected: [Float] = [

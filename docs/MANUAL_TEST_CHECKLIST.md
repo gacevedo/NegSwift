@@ -4,6 +4,8 @@ Run these after each milestone before moving on. Record date, macOS version, and
 
 **Current app (M0–M15):** fully tested — automated gates and remaining manual rows below are checked. Re-run the [regression smoke](#regression-smoke-any-milestone-after-m4) before a release tag.
 
+**NegPy 0.70 P0** (oracle pin + native default-path parity): automated `compare-s4a/s4b/s5/s8/s12` and Engine pytest are green. Complete the [NegPy 0.70 P0 — human validation](#negpy-070-p0--human-validation) section before treating the pin as signed off.
+
 Native engine **S0–S14** automated gates are in. **S13a–m** shipped; optional **S13l** and human rows below remain. Record the local ≥16 MP C-41 path in the header before any S look gate. S14 human A/B still needs a named local NEF and ARW.
 
 **Header template:**
@@ -122,7 +124,7 @@ Native-engine RAW ARW (S14): /Users/gacevedo/Downloads/7C_04669.ARW
 
 - [x] Fresh `git clone --recurse-submodules` → `uv sync` → `negswift-engine info` works
 - [x] No sibling `../../NegPy` required for engine to run
-- [x] `Vendor/NegPy` at tag **0.58.0**; `git submodule status` clean
+- [x] `Vendor/NegPy` at tag **0.70.0**; `git submodule status` clean
 - [x] CI workflow checks out submodules and runs engine + Swift unit tests
 - [x] Re-run M9 export smoke — output unchanged from pre-M9b
 
@@ -501,9 +503,52 @@ xcodebuild -scheme NegSwift -configuration Debug -destination 'platform=macOS' \
 
 ---
 
+## NegPy 0.70 P0 — human validation
+
+Validate the oracle pin and native default-path ports (Adobe RGB luma, Shadow Hold, cast rewrite, chroma denoise, sidecar migration). Use scheme **NegSwift** (native). For A/B, open the same scan in **NegPy desktop 0.70** at matching settings, or build **NegSwift-Python** after `make sync`.
+
+**Header for this pass:** fill Date / macOS / NegPy tag `0.70.0` / NegSwift commit / named ≥16 MP C-41 path above.
+
+### Automated (confirm locally)
+
+- [ ] `git -C Vendor/NegPy describe --tags` → `0.70.0`
+- [ ] `cd Engine && uv run negswift-engine info` → `negpy_version` is `0.70.0`
+- [ ] `make compare-s4a compare-s4b compare-s5 compare-s8` — all `ok: true`
+- [ ] `make compare-s12` — MetalParityTests green
+- [ ] `cd Engine && uv run pytest tests/ -q` — green
+
+### App smoke (native Swift)
+
+- [ ] `make build-app` (or Xcode ⌘R, scheme NegSwift) — app launches
+- [ ] Import Folder with a real C-41 roll (≥3 frames) — strip thumbs load; selecting a frame paints a positive preview
+- [ ] New frame without sidecar: orange-mask C-41 stays **C-41**; true B&W film detects **B&W** (wand re-detect OK)
+- [ ] App defaults (autos on): midtones look stable; soft Auto Grade does not crush shadows oddly (Shadow Hold)
+- [ ] Cast: a cool/warm cast negative cleans up with Cast Removal at default strength; no wild green/magenta swing vs NegPy 0.70
+- [ ] Chroma denoise (default on): color grain softens vs a forced `chroma_denoise: 0` sidecar; B&W mode does not blur luminance grain the same way
+- [ ] Density / Grade / Saturation / zone tone / CMY still update the preview; export JPEG of one frame looks like the canvas
+- [ ] Quit and reopen — edits restore from `.negpy`
+
+### Sidecar / migration
+
+- [ ] Open a **pre-0.70** `.negpy` that had `toe_width` / `shoulder_width` — app loads without error; file re-saves without those keys
+- [ ] Same migrated sidecar opens in NegPy desktop 0.70 (lite keys match; no unknown-key storm)
+- [ ] Optional: old `narrowband_scan: true` on a C-41 frame migrates to `paper_profile: pakon` (Neutral LUT path may still ignore stock look — expected for P0)
+
+### A/B look (same scan, app defaults)
+
+- [ ] Named local C-41 TIFF: NegSwift native vs NegPy 0.70 desktop — density, color cast, and Lab sharpen/denoise feel matched (not pixel-identical; holder edges can differ)
+- [ ] Optional: NegSwift vs NegSwift-Python at the same defaults — same check
+- [ ] Still wrong / deferred (do not fail P0): non-zero Toe/Shoulder knee warp, Oklab saturation nuance, heal optical gate, print-stock LUTs, Preflash / Hold Black UI
+
+### Still wrong after P0
+
+- [ ] Document any frame where native and NegPy 0.70 disagree badly (path + settings); file under native parity, not UI
+
+---
+
 ## Regression smoke (any milestone after M4)
 
-Current app (M0–M15) last passed this list. Re-run before a release tag:
+Current app (M0–M15) last passed this list. Re-run before a release tag (and after the 0.70 P0 human section):
 
 1. Open 3 different formats (TIFF, RAW if available, JPEG scan)
 2. Adjust density + export

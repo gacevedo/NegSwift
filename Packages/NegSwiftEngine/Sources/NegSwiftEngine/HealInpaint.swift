@@ -17,9 +17,9 @@ public enum HealInpaint: Sendable {
     public static let manualWinFactor: Float = 3
     public static let manualRimPx: Float = 1.5
     public static let detectPadPx: Float = 2.5
-    public static let lumaR: Float = 0.2126
-    public static let lumaG: Float = 0.7152
-    public static let lumaB: Float = 0.0722
+    public static let lumaR = Float(ExposureConstants.lumaR)
+    public static let lumaG = Float(ExposureConstants.lumaG)
+    public static let lumaB = Float(ExposureConstants.lumaB)
 
     public static func bake(
         _ image: LinearRGBBuffer,

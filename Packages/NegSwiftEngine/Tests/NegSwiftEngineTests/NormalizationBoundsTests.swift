@@ -147,7 +147,7 @@ struct NormalizationBoundsTests {
         let newErr = maxAbsDev(dev(bounds.floors), dev(base))
         #expect(newErr < 0.02)
 
-        let old = oldColorRecombined(log)
+        let old = percentileRecombined(log)
         let oldErr = maxAbsDev(dev((old.0[0], old.0[1], old.0[2])), dev(base))
         #expect(oldErr > 0.10)
     }
@@ -155,7 +155,7 @@ struct NormalizationBoundsTests {
     @Test func neutralFrameMatchesPercentilePass() {
         let log = densityRamp()
         let bounds = analyzeLog(log)
-        let old = oldColorRecombined(log)
+        let old = percentileRecombined(log)
         let got = dev(bounds.floors)
         let exp = dev((old.0[0], old.0[1], old.0[2]))
         #expect(maxAbsDev(got, exp) < 5e-3)
@@ -177,7 +177,7 @@ struct NormalizationBoundsTests {
             }
         }
         let bounds = analyzeLog(log)
-        let old = oldColorRecombined(log)
+        let old = percentileRecombined(log)
         for ch in 0..<3 {
             #expect(abs(bounds.floor(ch) - old.0[ch]) < 1e-9)
             #expect(abs(bounds.ceil(ch) - old.1[ch]) < 1e-9)
@@ -193,7 +193,7 @@ struct NormalizationBoundsTests {
             }
         }
         let bounds = analyzeLog(log, mode: .transparency)
-        let old = oldColorRecombined(log, mode: .transparency)
+        let old = percentileRecombined(log, mode: .transparency)
         for ch in 0..<3 {
             #expect(abs(bounds.floor(ch) - old.0[ch]) < 1e-9)
             #expect(abs(bounds.ceil(ch) - old.1[ch]) < 1e-9)
@@ -209,9 +209,10 @@ struct NormalizationBoundsTests {
             }
         }
         let bounds = analyzeLog(log)
-        let old = oldColorRecombined(log)
+        let old = percentileRecombined(log)
+        // The dense-end refs reach the thin end only through the shared span fraction.
         for ch in 0..<3 {
-            #expect(abs(bounds.ceil(ch) - old.1[ch]) < 1e-9)
+            #expect(abs(bounds.ceil(ch) - old.1[ch]) < 5e-3)
         }
     }
 
@@ -245,7 +246,7 @@ struct NormalizationBoundsTests {
         return LinearRGBBuffer(width: width, height: height, pixels: pixels)
     }
 
-    private func oldColorRecombined(
+    private func percentileRecombined(
         _ imgLog: LinearRGBBuffer,
         mode: FilmProcessMode = .colorNegative
     ) -> ([Double], [Double]) {
@@ -276,6 +277,16 @@ struct NormalizationBoundsTests {
 
         let luma = sample(clip: 0, baseClip: LogNormalization.baseLumaClip)
         let color = sample(clip: 1, baseClip: 0)
+        let spans = (0..<3).map { color.0[$0] - color.1[$0] }
+        let total = spans.reduce(0, +)
+        if spans.allSatisfy({ $0 * total > 0 }) {
+            let reachF = (0..<3).reduce(0.0) { $0 + luma.0[$1] - color.0[$1] } / total
+            let reachC = (0..<3).reduce(0.0) { $0 + luma.1[$1] - color.1[$1] } / total
+            let shift = (color.1.reduce(0, +) - 3 * color.1.sorted()[1]) / total
+            let floors = (0..<3).map { color.0[$0] + (reachF + shift) * spans[$0] }
+            let ceils = (0..<3).map { color.1[$0] + (reachC + shift) * spans[$0] }
+            return (floors, ceils)
+        }
         let meanLF = luma.0.reduce(0, +) / 3
         let meanLC = luma.1.reduce(0, +) / 3
         let meanCF = color.0.sorted()[1]

@@ -1,16 +1,36 @@
 import Accelerate
 import Foundation
 
-/// Saturation, skin-chroma rein, and L* USM. Mirrors NegPy `PhotoLabProcessor`
+/// Chroma denoise, saturation, skin-chroma rein, and L* USM. Mirrors NegPy `PhotoLabProcessor`
 /// (`features/lab/processor.py` + `logic.py`) at NegSwift defaults.
 ///
-/// CLAHE, chroma denoise, glow/halation, and RL sharpen are no-ops in lite and are not ported.
+/// CLAHE, glow/halation, and RL sharpen are no-ops in lite and are not ported.
 public enum PhotoLab: Sendable {
     public static let defaultSaturation: Float = 1
     public static let defaultSkinProtection: Float = 0.5
     public static let defaultSharpen: Float = 0.25
     public static let defaultSharpenRadius: Float = 1
-    public static let defaultSharpenMasking: Float = 0
+    public static let defaultSharpenMasking: Float = 0.1
+    public static let defaultChromaDenoise: Float = 2.5
+    /// NegPy `CHROMA_DENOISE_MIN_SIGMA`: below this blur sigma (px) the stage is skipped.
+    public static let chromaDenoiseMinSigma: Double = 0.25
+    /// NegPy `CHROMA_EDGE_LO/HI`: low-band gradient × sigma, in a*/b* units.
+    public static let chromaEdgeLo: Float = 1
+    public static let chromaEdgeHi: Float = 2.5
+    /// NegPy default `preview_render_size`: the unit of pixel settings.
+    public static let previewRenderSize: Double = 1600
+
+    /// NegPy `render_scale_factor`: a buffer's long edge over the preview render size.
+    public static func renderScaleFactor(width: Int, height: Int) -> Double {
+        Double(max(width, height)) / previewRenderSize
+    }
+
+    /// Low-pass sigma in render pixels; 0 when the stage does not run (B&W or below the minimum).
+    public static func chromaDenoiseSigma(radius: Float, scaleFactor: Double, mono: Bool) -> Double {
+        if mono { return 0 }
+        let sigma = Double(radius) * scaleFactor
+        return sigma >= chromaDenoiseMinSigma ? sigma : 0
+    }
 
     public static let sharpenGateLo: Float = 0.25
     public static let sharpenGateHi: Float = 0.33
@@ -37,15 +57,29 @@ public enum PhotoLab: Sendable {
     public static let skinKneeStartFrac: Float = 0.6
 
     @_optimize(speed)
-    public static func process(_ image: LinearRGBBuffer, config: PrintConfig) -> LinearRGBBuffer {
+    public static func process(
+        _ image: LinearRGBBuffer,
+        config: PrintConfig,
+        mono: Bool = false,
+        scaleFactor: Double? = nil
+    ) -> LinearRGBBuffer {
+        var source = image
+        let sigma = chromaDenoiseSigma(
+            radius: config.chromaDenoise,
+            scaleFactor: scaleFactor ?? renderScaleFactor(width: image.width, height: image.height),
+            mono: mono
+        )
+        if sigma > 0 {
+            source = applyChromaDenoise(source, sigma: sigma)
+        }
         let needsSat = config.saturation != 1 || config.skinProtection > 0
         let needsSharpen = config.sharpen > 0
         if !needsSat, !needsSharpen {
-            return clip01(image)
+            return clip01(source)
         }
         // One RGB↔Lab hop for sat + skin + USM. Intermediate clip after sat is a no-op
         // at NegSwift defaults (sat 1, skin only pulls chroma in).
-        var lab = WorkingLab.rgbToLab(image)
+        var lab = WorkingLab.rgbToLab(source)
         if needsSat {
             if config.saturation != 1 {
                 lab = gamutAwareChromaScale(lab, saturation: config.saturation)
@@ -61,6 +95,48 @@ public enum PhotoLab: Sendable {
                 radius: config.sharpenRadius,
                 masking: config.sharpenMasking
             )
+        }
+        return clip01(WorkingLab.labToRgb(lab))
+    }
+
+    /// Band split of CIELAB a*/b*: chroma above a Gaussian cutoff is kept only where the low band
+    /// has a color edge. L* is untouched.
+    @_optimize(speed)
+    public static func applyChromaDenoise(_ image: LinearRGBBuffer, sigma: Double) -> LinearRGBBuffer {
+        if sigma <= 0 { return image }
+        let width = image.width
+        let height = image.height
+        let count = width * height
+        var lab = WorkingLab.rgbToLab(image)
+        var aChan = [Float](repeating: 0, count: count)
+        var bChan = [Float](repeating: 0, count: count)
+        for i in 0..<count {
+            aChan[i] = lab.pixels[i * 3 + 1]
+            bChan[i] = lab.pixels[i * 3 + 2]
+        }
+        let kernel = gaussianKernel1D(sigma: Float(sigma))
+        let aLow = sepFilter2D(aChan, width: width, height: height, kernel: kernel)
+        let bLow = sepFilter2D(bChan, width: width, height: height, kernel: kernel)
+        let span = Double(chromaEdgeHi - chromaEdgeLo)
+        let scale = Float(sigma / span)
+        let shift = Float(Double(chromaEdgeLo) / span)
+        for y in 0..<height {
+            let up = max(y - 1, 0)
+            let down = min(y + 1, height - 1)
+            for x in 0..<width {
+                let left = max(x - 1, 0)
+                let right = min(x + 1, width - 1)
+                let i = y * width + x
+                let gxA = (aLow[y * width + right] - aLow[y * width + left]) * 0.5
+                let gyA = (aLow[down * width + x] - aLow[up * width + x]) * 0.5
+                let gxB = (bLow[y * width + right] - bLow[y * width + left]) * 0.5
+                let gyB = (bLow[down * width + x] - bLow[up * width + x]) * 0.5
+                let g = (gxA * gxA + gyA * gyA + gxB * gxB + gyB * gyB).squareRoot() * scale - shift
+                let t = min(max(g, 0), 1)
+                let keep = t * t * (3 - 2 * t)
+                lab.pixels[i * 3 + 1] = (aChan[i] - aLow[i]) * keep + aLow[i]
+                lab.pixels[i * 3 + 2] = (bChan[i] - bLow[i]) * keep + bLow[i]
+            }
         }
         return clip01(WorkingLab.labToRgb(lab))
     }

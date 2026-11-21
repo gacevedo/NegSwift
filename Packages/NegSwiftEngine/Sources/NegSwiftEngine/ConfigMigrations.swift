@@ -15,7 +15,6 @@ public enum ConfigMigrations: Sendable {
         "density_saturation_trim_green": "dye_separation_trim_green",
         "density_saturation_trim_blue": "dye_separation_trim_blue",
         "use_colour_average": "use_color_average",
-        "mask_blur": "mask_spacer",
         "manual_crop_rect": "crop_rect",
         "auto_crop_enabled": "crop_from_auto",
         "k1": "distortion_k1",
@@ -23,7 +22,16 @@ public enum ConfigMigrations: Sendable {
 
     public static let droppedKeys: Set<String> = [
         "flare",
+        "toe_width",
+        "shoulder_width",
+        "toe_width_trim_red",
+        "toe_width_trim_green",
+        "toe_width_trim_blue",
+        "shoulder_width_trim_red",
+        "shoulder_width_trim_green",
+        "shoulder_width_trim_blue",
         "ir_inpaint_radius",
+        "ir_method",
         "auto_cast_removal",
         "DEFAULT_MATRIX",
         "surround",
@@ -36,6 +44,29 @@ public enum ConfigMigrations: Sendable {
         "reference_path",
         "lith_enabled",
         "gear_preset_id",
+        "dust_exclusions",
+        "mask_blur",
+        "mask_spacer",
+        "e6_normalize",
+        "sync_to_batch",
+        "narrowband_scan",
+        "output_sharpen",
+        "contact_sheet_cell_px",
+        "contact_sheet_gap",
+        "contact_sheet_margin",
+        "contact_sheet_max_tiles",
+        "contact_sheet_show_labels",
+        "contact_sheet_background_color",
+        "contact_sheet_label_color",
+        "contact_sheet_template",
+        "contact_sheet_default_cell_px",
+        "contact_sheet_default_gap",
+        "contact_sheet_default_margin",
+        "contact_sheet_default_max_tiles",
+        "contact_sheet_default_show_labels",
+        "contact_sheet_default_background_color",
+        "contact_sheet_default_label_color",
+        "export_bake_auto_density_grade",
     ]
 
     public static let retiredExportFormats: [String: String] = [
@@ -46,6 +77,13 @@ public enum ConfigMigrations: Sendable {
         "C41": "Color Negative",
         "B&W": "B&W Negative",
         "E-6": "Transparency",
+    ]
+
+    public static let crosstalkProfileRenames: [String: String] = [
+        "Default": "Generic C41",
+        "Kodak Portra 160 (approx)": "Kodak Ektacolor Pro 160 / Portra 160 (approx)",
+        "Kodak Portra 400 (approx)": "Kodak Ektacolor Pro 400 / Portra 400 (approx)",
+        "Kodak Portra 800 (approx)": "Kodak Ektacolor Pro 800 / Portra 800 (approx)",
     ]
 
     public static func migrateExportFmt(_ fmt: String) -> String {
@@ -67,6 +105,27 @@ public enum ConfigMigrations: Sendable {
             }
         }
 
+        if data["e6_normalize"] != nil {
+            let mode = ConfigJSON.stringValue(data["process_mode"]) ?? ""
+            if mode == "Transparency" || mode == "E-6" {
+                let normalize = ConfigJSON.boolValue(data["e6_normalize"]) ?? false
+                if normalize {
+                    data["auto_exposure"] = true
+                    data["auto_normalize_contrast"] = true
+                } else if !(ConfigJSON.boolValue(data["positive_source"]) ?? false) {
+                    data["auto_exposure"] = false
+                    data["auto_normalize_contrast"] = false
+                }
+            }
+        }
+
+        if let legacy = data.removeValue(forKey: "contrast_mask") {
+            let value = ConfigJSON.doubleValue(legacy) ?? 0
+            if data["contrast_mask_strength"] == nil {
+                data["contrast_mask_strength"] = min(max(value, 0) / 0.5, 1)
+            }
+        }
+
         if let trueBlack = data.removeValue(forKey: "true_black") {
             data["paper_black"] = !(ConfigJSON.boolValue(trueBlack) ?? false)
         }
@@ -77,15 +136,17 @@ public enum ConfigMigrations: Sendable {
             if data["use_color_average"] == nil { data["use_color_average"] = flag }
         }
 
+        if let legacy = data.removeValue(forKey: "lens_from_metadata") {
+            let flag = ConfigJSON.boolValue(legacy) ?? false
+            if data["lens_distortion_from_metadata"] == nil { data["lens_distortion_from_metadata"] = flag }
+            if data["lens_ca_from_metadata"] == nil { data["lens_ca_from_metadata"] = flag }
+        }
+
         if data["color_separation"] != nil, data["crosstalk_strength"] == nil {
             let raw = ConfigJSON.doubleValue(data.removeValue(forKey: "color_separation")) ?? 1
             data["crosstalk_strength"] = min(max(raw - 1, 0), 1)
         }
         data.removeValue(forKey: "color_separation")
-
-        if ConfigJSON.stringValue(data["crosstalk_profile"]) == "Default" {
-            data["crosstalk_profile"] = "Generic C41"
-        }
 
         if data["vignette_strength"] != nil, data["vignette_stops"] == nil {
             let strength = ConfigJSON.doubleValue(data.removeValue(forKey: "vignette_strength")) ?? 0
@@ -148,16 +209,32 @@ public enum ConfigMigrations: Sendable {
             data["alt_process"] = lith ? "lith" : "none"
         }
 
-        if let fmt = ConfigJSON.stringValue(data["export_fmt"]) {
-            data["export_fmt"] = migrateExportFmt(fmt)
+        let mode = ConfigJSON.stringValue(data["process_mode"]) ?? ""
+        if ConfigJSON.boolValue(data["narrowband_scan"]) == true,
+           mode != "B&W Negative", mode != "B&W", mode != "Transparency", mode != "E-6",
+           (ConfigJSON.stringValue(data["paper_profile"]) ?? "neutral") == "neutral"
+        {
+            data["paper_profile"] = "pakon"
         }
 
-        let mode = ConfigJSON.stringValue(data["process_mode"]) ?? ""
-        if mode == "Transparency" || mode == "E-6" {
-            let strength = ConfigJSON.doubleValue(data["cast_removal_strength"]) ?? shippedCastStrength
-            if abs(strength - shippedCastStrength) < 1e-9 {
-                data["cast_removal_strength"] = 0.0
+        if data["toe_width"] != nil,
+           mode != "Transparency", mode != "E-6",
+           !(ConfigJSON.boolValue(data["positive_source"]) ?? false)
+        {
+            func width(_ key: String) -> Double {
+                max(ConfigJSON.doubleValue(data[key]) ?? 2.5, 0.1)
             }
+            func clamp(_ value: Double) -> Double {
+                min(max(value, -1), 1)
+            }
+            let toe = ConfigJSON.doubleValue(data["toe"]) ?? 0
+            let shoulder = ConfigJSON.doubleValue(data["shoulder"]) ?? 0
+            data["toe"] = clamp(toe + 0.12 * (width("toe_width") - 2.5))
+            data["shoulder"] = clamp(1.4 * max(shoulder, 0) + log(width("shoulder_width") / 2.5) / log(1.9))
+        }
+
+        if let fmt = ConfigJSON.stringValue(data["export_fmt"]) {
+            data["export_fmt"] = migrateExportFmt(fmt)
         }
 
         for key in droppedKeys {
@@ -180,6 +257,11 @@ public enum ConfigMigrations: Sendable {
         }
         if let cast = data["cast_removal_strength"], ConfigJSON.isJSONBool(cast) {
             data["cast_removal_strength"] = (ConfigJSON.boolValue(cast) ?? false) ? 1.0 : 0.0
+        }
+        if let profile = ConfigJSON.stringValue(data["crosstalk_profile"]),
+           let renamed = crosstalkProfileRenames[profile]
+        {
+            data["crosstalk_profile"] = renamed
         }
     }
 }

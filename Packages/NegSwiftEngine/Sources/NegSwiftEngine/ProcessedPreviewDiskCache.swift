@@ -124,11 +124,12 @@ final class ProcessedPreviewDiskCache: @unchecked Sendable {
         )
         return [
             analysisKey,
+            ReprintCache.lookKey(config),
             config.applyPixelCrop ? "1" : "0",
         ].joined(separator: "|")
     }
 
-    /// Kept for tests / diagnostics; config fingerprint is in ``analysisKey``.
+    /// Kept for tests / diagnostics; look + analysis fingerprints are in ``cacheKey``.
     static func sidecarStamp(_ path: String) -> String {
         let sidecar = SidecarStore.url(forScanPath: path)
         guard FileManager.default.fileExists(atPath: sidecar.path) else { return "0" }

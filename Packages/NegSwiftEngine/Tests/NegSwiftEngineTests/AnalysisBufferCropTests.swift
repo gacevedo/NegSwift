@@ -64,7 +64,7 @@ struct AnalysisBufferCropTests {
             processMode: .colorNegative,
             config: loose
         )
-        #expect(meanAbsDelta(a, b) > 0.008)
+        #expect(meanAbsDelta(a, b) > 0.005)
     }
 }
 

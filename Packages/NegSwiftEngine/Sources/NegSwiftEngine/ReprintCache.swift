@@ -106,6 +106,32 @@ final class ReprintCache: @unchecked Sendable {
         ].joined(separator: "|")
     }
 
+    /// Look sliders that change final pixels but not metering (reprint reuses ``analysisKey``).
+    /// Disk preview cache must include this or density/grade edits return a stale encode.
+    static func lookKey(_ config: PrintConfig) -> String {
+        [
+            "\(config.density)",
+            "\(config.grade)",
+            "\(config.toe)",
+            "\(config.shoulder)",
+            "\(config.shadowDensity)",
+            "\(config.highlightDensity)",
+            "\(config.shadowGrade)",
+            "\(config.highlightGrade)",
+            "\(config.wbCyan)",
+            "\(config.wbMagenta)",
+            "\(config.wbYellow)",
+            config.paperBlack ? "1" : "0",
+            config.paperDmin ? "1" : "0",
+            "\(config.saturation)",
+            "\(config.skinProtection)",
+            "\(config.sharpen)",
+            "\(config.sharpenRadius)",
+            "\(config.sharpenMasking)",
+            "\(config.chromaDenoise)",
+        ].joined(separator: "|")
+    }
+
     static func geometryKey(_ config: PrintConfig) -> String {
         "\(config.rotation)|\(config.flipHorizontal ? 1 : 0)|\(config.flipVertical ? 1 : 0)|\(config.fineRotation)"
     }

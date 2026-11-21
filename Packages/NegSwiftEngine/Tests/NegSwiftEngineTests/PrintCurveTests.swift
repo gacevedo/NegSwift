@@ -296,6 +296,42 @@ struct PrintCurveTests {
         #expect(yellowB / Double(n) < baseB / Double(n))
     }
 
+    @Test func meteredPivotPrintsAnchorAtTargetThroughMidtone() {
+        let slope = 4.0
+        let anchor = 0.5
+        let pivot = PrintCurve.computePivot(slope: slope, density: 1, anchor: anchor)
+        let v = PrintCurve.throughMidtone(slope * (anchor - pivot))
+        #expect(abs(v - PrintCurve.referenceLinearValue(target: ExposureConstants.anchorTargetDensity)) < 1e-9)
+    }
+
+    @Test func shadowHoldLiftsOnlyPastReachAndCaps() {
+        let slope = 4.0
+        let pivot = PrintCurve.computePivot(slope: slope, density: 1)
+        #expect(PrintCurve.shadowHoldOffset(slope: slope, pivot: pivot, shadowPoint: 0.5) == 0)
+        let deep = PrintCurve.shadowHoldOffset(slope: slope, pivot: pivot, shadowPoint: 2.0)
+        #expect(deep == -ExposureConstants.shadowHoldMax)
+        let vStart = PrintCurve.referenceLinearValue(target: ExposureConstants.shadowReachDensity)
+            + ExposureConstants.shadowHoldOvershoot
+        let straight = PrintCurve.beforeMidtone(
+            vStart + 0.1,
+            mg: ExposureConstants.paperMidtoneGamma,
+            w: ExposureConstants.paperGammaWidth,
+            vStar: PrintCurve.referenceLinearValue()
+        )
+        let point = pivot + straight / slope
+        let partial = PrintCurve.shadowHoldOffset(slope: slope, pivot: pivot, shadowPoint: point)
+        #expect(abs(partial + ExposureConstants.shadowHoldStrength * 0.1) < 1e-6)
+    }
+
+    @Test func quadraticCoreHoldsAtVertex() {
+        let k = 2.0
+        let curv = -1.5
+        let vertex = -k / (2 * curv)
+        let atVertex = PrintCurve.quadraticCore(k: k, pivot: 0.2, curv: curv, u: vertex)
+        #expect(PrintCurve.quadraticCore(k: k, pivot: 0.2, curv: curv, u: vertex + 0.3) == atVertex)
+        #expect(PrintCurve.quadraticCore(k: k, pivot: 0.2, curv: curv, u: vertex - 0.1) < atVertex)
+    }
+
     private func curve(
         toe: Double = 0,
         shoulder: Double = 0,

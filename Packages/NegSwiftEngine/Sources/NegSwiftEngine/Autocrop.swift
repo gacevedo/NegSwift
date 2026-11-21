@@ -307,7 +307,7 @@ public enum Autocrop: Sendable {
     static func thresholdAutocropCoords(_ image: LinearRGBBuffer) -> PixelROI {
         let w = image.width
         let h = image.height
-        let lum = rec709Luma(image)
+        let lum = adobeRGBLuma(image)
         let threshold: Float = 0.96
         var yLo = h
         var yHi = -1
@@ -1004,7 +1004,7 @@ public enum Autocrop: Sendable {
 
     // MARK: - Image helpers
 
-    static func rec709Luma(_ image: LinearRGBBuffer) -> [Float] {
+    static func adobeRGBLuma(_ image: LinearRGBBuffer) -> [Float] {
         let n = image.width * image.height
         var lum = [Float](repeating: 0, count: n)
         for i in 0..<n {
@@ -1016,7 +1016,7 @@ public enum Autocrop: Sendable {
     }
 
     static func detectionLuma(_ image: LinearRGBBuffer) -> [Float] {
-        var lum = rec709Luma(image)
+        var lum = adobeRGBLuma(image)
         let anchor = max(percentile(lum, 99.5), 1e-6)
         for i in 0..<lum.count {
             lum[i] = min(max(lum[i] / anchor, 0), 2)

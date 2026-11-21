@@ -101,6 +101,7 @@ public enum MetalPrint: Sendable {
             bounds: resolvedBounds,
             params: resolvedParams,
             lab: remapped,
+            labMono: processMode == .bwNegative,
             encode: true,
             baked: persistResident ? baked : nil,
             bakeKey: persistResident ? bakeKey : nil,
@@ -131,9 +132,24 @@ public enum MetalPrint: Sendable {
         #endif
     }
 
-    public static func applyLab(_ image: LinearRGBBuffer, config: PrintConfig) -> LinearRGBBuffer? {
+    public static func applyLab(
+        _ image: LinearRGBBuffer,
+        config: PrintConfig,
+        mono: Bool = false,
+        scaleFactor: Double? = nil
+    ) -> LinearRGBBuffer? {
         #if canImport(Metal)
-        run(linear: image, bounds: nil, params: nil, lab: config, encode: false, stopAfter: .lab, inputIsNormalized: true)?.buffer
+        run(
+            linear: image,
+            bounds: nil,
+            params: nil,
+            lab: config,
+            labMono: mono,
+            scaleFactor: scaleFactor,
+            encode: false,
+            stopAfter: .lab,
+            inputIsNormalized: true
+        )?.buffer
         #else
         return nil
         #endif
@@ -174,7 +190,6 @@ extension MetalPrint {
         var aSH: SIMD4<Float>
         var dMinEff: SIMD4<Float>
         var dMaxEff: SIMD4<Float>
-        var bpcBlack: SIMD4<Float>
         var shadowDensity: Float
         var highlightDensity: Float
         var vStar: Float
@@ -185,8 +200,8 @@ extension MetalPrint {
         var mode: UInt32
         var useSplit: UInt32
         var useZone: UInt32
+        var bpcBlack: Float
         var pad0: Float = 0
-        var pad1: Float = 0
     }
 
     private struct LabUniforms {
@@ -200,8 +215,8 @@ extension MetalPrint {
         var overshootLight: Float
         var overshootDark: Float
         var maskTHi: Float
-        var pad0: Float = 0
-        var pad1: Float = 0
+        var chromaRadius: Float = 0
+        var chromaScale: Float = 0
     }
 
     private static let encodeLock = NSLock()
@@ -211,6 +226,8 @@ extension MetalPrint {
         bounds: LogNegativeBounds?,
         params: PhotometricPrint.PixelParams?,
         lab: PrintConfig?,
+        labMono: Bool = false,
+        scaleFactor: Double? = nil,
         encode: Bool,
         stopAfter: Stage = .encode,
         inputIsNormalized: Bool = false,
@@ -325,7 +342,48 @@ extension MetalPrint {
             }
         }
 
+        let chromaSigma = lab.map {
+            PhotoLab.chromaDenoiseSigma(
+                radius: $0.chromaDenoise,
+                scaleFactor: scaleFactor ?? PhotoLab.renderScaleFactor(width: width, height: height),
+                mono: labMono
+            )
+        } ?? 0
         let needsLab = lab.map { $0.saturation != 1 || $0.skinProtection > 0 || $0.sharpen > 0 } ?? false
+        if chromaSigma > 0, let lab {
+            let chromaKernel = PhotoLab.gaussianKernel1D(sigma: Float(chromaSigma))
+            var labU = labUniforms(lab, kernelRadius: 0)
+            labU.chromaRadius = Float(chromaKernel.count / 2)
+            labU.chromaScale = Float(chromaSigma)
+            guard let uBuf = gpu.makeBuffer(labU),
+                  let kBuf = gpu.makeFloatBuffer(chromaKernel),
+                  let scratchPair = gpu.labScratch(width: width, height: height)
+            else {
+                encoder.endEncoding()
+                return nil
+            }
+            encoder.setComputePipelineState(gpu.chromaLowpassH)
+            encoder.setTexture(current, index: 0)
+            encoder.setTexture(scratchPair.tmp, index: 1)
+            encoder.setBuffer(uBuf, offset: 0, index: 0)
+            encoder.setBuffer(kBuf, offset: 0, index: 1)
+            dispatch(gpu.chromaLowpassH)
+
+            encoder.setComputePipelineState(gpu.chromaLowpassV)
+            encoder.setTexture(scratchPair.tmp, index: 0)
+            encoder.setTexture(scratchPair.blur, index: 1)
+            encoder.setBuffer(uBuf, offset: 0, index: 0)
+            encoder.setBuffer(kBuf, offset: 0, index: 1)
+            dispatch(gpu.chromaLowpassV)
+
+            encoder.setComputePipelineState(gpu.chromaApply)
+            encoder.setTexture(current, index: 0)
+            encoder.setTexture(scratchPair.blur, index: 1)
+            encoder.setTexture(scratch, index: 2)
+            encoder.setBuffer(uBuf, offset: 0, index: 0)
+            dispatch(gpu.chromaApply)
+            swapTextures()
+        }
         if needsLab, let lab {
             let kernel = PhotoLab.gaussianKernel1D(sigma: lab.sharpenRadius)
             let labU = labUniforms(lab, kernelRadius: kernel.count / 2)
@@ -478,56 +536,18 @@ extension MetalPrint {
 
     private static func exposureUniforms(_ params: PhotometricPrint.PixelParams) -> ExposureUniforms {
         let ts = ExposureConstants.toeShoulderStrength
-        let toe3 = (params.toe * ts, params.toe * ts, params.toe * ts)
-        let sh3 = (params.shoulder * ts, params.shoulder * ts, params.shoulder * ts)
-        let dMax = ExposureConstants.dMax
-        let aToeBase = ExposureConstants.toeSharpnessBase
-        let aShBase = ExposureConstants.shoulderSharpnessBase
-        let widthRef = ExposureConstants.toeShoulderWidthRef
-        let toeHeight = ExposureConstants.toeHeight
-        let shHeight = ExposureConstants.shoulderHeight
-        let eps = 1e-6
-        let toeA = [toe3.0, toe3.1, toe3.2]
-        let shA = [sh3.0, sh3.1, sh3.2]
-        let twA = [params.toeWidth, params.toeWidth, params.toeWidth]
-        let swA = [params.shoulderWidth, params.shoulderWidth, params.shoulderWidth]
-        let dMinA = [params.dMin, params.dMin, params.dMin]
-        var aHL = [0.0, 0.0, 0.0]
-        var aSH = [0.0, 0.0, 0.0]
-        var dMinEff = [0.0, 0.0, 0.0]
-        var dMaxEff = [0.0, 0.0, 0.0]
-        var bpcBlack = [0.0, 0.0, 0.0]
-        for ch in 0..<3 {
-            aHL[ch] = aShBase * widthRef / max(swA[ch], eps)
-            let aShW = aToeBase * widthRef / max(twA[ch], eps)
-            let tCh = toeA[ch]
-            let dMaxBase: Double
-            if tCh >= 0 {
-                dMaxBase = dMax - tCh * toeHeight
-                aSH[ch] = aShW
-            } else {
-                dMaxBase = dMax
-                aSH[ch] = aShW * (1 - tCh * 4)
-            }
-            var dmn = dMinA[ch] + shA[ch] * shHeight
-            if dmn < 0 { dmn = 0 }
-            var dmx = dMaxBase
-            if dmx < dmn + 0.1 { dmx = dmn + 0.1 }
-            dMinEff[ch] = dmn
-            dMaxEff[ch] = dmx
-            if params.bpc {
-                var db = dMax
-                if tCh < 0 {
-                    db = dMax + tCh * toeHeight
-                }
-                bpcBlack[ch] = pow(10, -db)
-            }
-        }
+        let aHL = ExposureConstants.shoulderSharpnessBase
+        let aSH = ExposureConstants.toeSharpnessBase
+        let b = PrintCurve.kernelBounds(
+            toe: (params.toe * ts, params.toe * ts, params.toe * ts),
+            shoulder: (params.shoulder * ts, params.shoulder * ts, params.shoulder * ts),
+            dMinRGB: (params.dMin, params.dMin, params.dMin)
+        )
         let sg = params.shadowGradeDeltas
         let hg = params.highlightGradeDeltas
         let useSplit = sg.0 != 0 || sg.1 != 0 || sg.2 != 0 || hg.0 != 0 || hg.1 != 0 || hg.2 != 0
         let useZone = params.shadowDensity != 0 || params.highlightDensity != 0
-        let zoneCenter = ExposureConstants.anchorTargetDensity
+        let zoneCenter = ExposureConstants.referencePrintDensity
         return ExposureUniforms(
             pivots: simd3(params.pivots),
             slopes: simd3(params.slopes),
@@ -541,11 +561,10 @@ extension MetalPrint {
             ),
             shadowGrade: simd3(sg),
             highlightGrade: simd3(hg),
-            aHL: simd3((aHL[0], aHL[1], aHL[2])),
-            aSH: simd3((aSH[0], aSH[1], aSH[2])),
-            dMinEff: simd3((dMinEff[0], dMinEff[1], dMinEff[2])),
-            dMaxEff: simd3((dMaxEff[0], dMaxEff[1], dMaxEff[2])),
-            bpcBlack: simd3((bpcBlack[0], bpcBlack[1], bpcBlack[2])),
+            aHL: simd3((aHL, aHL, aHL)),
+            aSH: simd3((aSH, aSH, aSH)),
+            dMinEff: simd3((b.dMinEff[0], b.dMinEff[1], b.dMinEff[2])),
+            dMaxEff: simd3((b.dMaxEff[0], b.dMaxEff[1], b.dMaxEff[2])),
             shadowDensity: Float(params.shadowDensity),
             highlightDensity: Float(params.highlightDensity),
             vStar: Float(PrintCurve.referenceLinearValue(dMin: params.dMin)),
@@ -555,7 +574,8 @@ extension MetalPrint {
             zoneK: Float(ExposureConstants.zoneDensitySharpness),
             mode: params.processMode == .bwNegative ? 1 : 0,
             useSplit: useSplit ? 1 : 0,
-            useZone: useZone ? 1 : 0
+            useZone: useZone ? 1 : 0,
+            bpcBlack: params.bpc ? Float(b.bpcBlack) : 0
         )
     }
 

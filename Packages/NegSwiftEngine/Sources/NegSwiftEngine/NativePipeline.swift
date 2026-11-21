@@ -479,7 +479,12 @@ public struct NativePipeline: Sendable {
             PhotometricPrint.apply(normalized: normalized, params: params)
         }
         printed = PipelineStats.measure(.print) {
-            PhotoLab.process(printed, config: printConfig)
+            PhotoLab.process(
+                printed,
+                config: printConfig,
+                mono: mode == .bwNegative,
+                scaleFactor: PhotoLab.renderScaleFactor(width: oriented.width, height: oriented.height)
+            )
         }
         if printConfig.applyPixelCrop, let crop = printConfig.cropRect {
             printed = applyStoredCrop(printed, rect: crop, offsetPx: printConfig.autocropOffset)

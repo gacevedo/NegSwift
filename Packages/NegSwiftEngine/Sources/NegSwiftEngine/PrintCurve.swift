@@ -284,6 +284,43 @@ public enum PrintCurve: Sendable {
         return (toeEff, shoulderEff)
     }
 
+    /// NegPy `print_knees`: grade-coupled **heights** (sliders ignored) + Toe/Shoulder **stretches**.
+    public static func printKnees(
+        slopeG: Double,
+        toe: Double,
+        shoulder: Double
+    ) -> (toeHeight: Double, shoulderHeight: Double, toeStretch: Double, shoulderStretch: Double) {
+        let (toeBase, shBase) = gradeCoupledShape(slopeG: slopeG, toe: 0, shoulder: 0)
+        let toeClamped = min(max(toe, -1), 1)
+        let shClamped = min(max(shoulder, -1), 1)
+        return (
+            toeBase,
+            shBase,
+            pow(ExposureConstants.kneeSpanToe, toeClamped),
+            pow(ExposureConstants.kneeSpanShoulder, shClamped)
+        )
+    }
+
+    /// NegPy `knee_warp`: stretch the straight-line density about `vStar` per side.
+    public static func kneeWarp(
+        _ v: Double,
+        vStar: Double,
+        dMinEff: Double,
+        dMaxEff: Double,
+        toeStretch: Double,
+        shoulderStretch: Double
+    ) -> Double {
+        let x = v - vStar
+        let highlightSide = x < 0
+        let reach = ExposureConstants.kneeReach
+        let r = highlightSide
+            ? max(reach * (vStar - dMinEff), 1e-6)
+            : max(reach * (dMaxEff - vStar), 1e-6)
+        let inv = highlightSide ? (1.0 / shoulderStretch) : (1.0 / toeStretch)
+        let u = x / r
+        return vStar + x * (inv + (1.0 - inv) / sqrt(1.0 + u * u))
+    }
+
     public static func gradeTrimMult(grade: Double, trim: Double) -> Double {
         let r0 = min(max(grade, ExposureConstants.isoRMin), ExposureConstants.isoRMax)
         let r1 = min(max(r0 + trim, ExposureConstants.isoRMin), ExposureConstants.isoRMax)
@@ -340,6 +377,8 @@ public enum PrintCurve: Sendable {
         curvatures: (Double, Double, Double) = (0, 0, 0),
         toe: Double = 0,
         shoulder: Double = 0,
+        toeStretch: Double = 1,
+        shoulderStretch: Double = 1,
         dMin: Double = 0,
         midtoneGamma: Double = ExposureConstants.paperMidtoneGamma,
         bpc: Bool = false,
@@ -359,6 +398,8 @@ public enum PrintCurve: Sendable {
             curvatures: curvatures,
             toe: toe3,
             shoulder: sh3,
+            toeStretch: (toeStretch, toeStretch, toeStretch),
+            shoulderStretch: (shoulderStretch, shoulderStretch, shoulderStretch),
             dMinRGB: (dMin, dMin, dMin),
             midtoneGamma: (midtoneGamma, midtoneGamma, midtoneGamma),
             bpc: bpc,
@@ -399,6 +440,8 @@ public enum PrintCurve: Sendable {
         curvatures: (Double, Double, Double),
         toe: (Double, Double, Double),
         shoulder: (Double, Double, Double),
+        toeStretch: (Double, Double, Double) = (1, 1, 1),
+        shoulderStretch: (Double, Double, Double) = (1, 1, 1),
         dMinRGB: (Double, Double, Double),
         midtoneGamma: (Double, Double, Double),
         bpc: Bool,
@@ -424,6 +467,8 @@ public enum PrintCurve: Sendable {
         let sgA = [shadowGrade.0, shadowGrade.1, shadowGrade.2]
         let hgA = [highlightGrade.0, highlightGrade.1, highlightGrade.2]
         let cmyA = [cmyOffsets.0, cmyOffsets.1, cmyOffsets.2]
+        let toeStretchA = [toeStretch.0, toeStretch.1, toeStretch.2]
+        let shStretchA = [shoulderStretch.0, shoulderStretch.1, shoulderStretch.2]
 
         let b = kernelBounds(toe: toe, shoulder: shoulder, dMinRGB: dMinRGB)
         let dMinEff = b.dMinEff
@@ -432,6 +477,7 @@ public enum PrintCurve: Sendable {
 
         let useSplit = sgA.contains(where: { $0 != 0 }) || hgA.contains(where: { $0 != 0 })
         let useZone = shadowDensity != 0 || highlightDensity != 0
+        let useKnee = toeStretchA.contains(where: { $0 != 1 }) || shStretchA.contains(where: { $0 != 1 })
 
         var out = image.pixels
         let n = image.width * image.height
@@ -453,6 +499,16 @@ public enum PrintCurve: Sendable {
                     let wZsh = fastSigmoid(zoneK * (v - zoneShCenter))
                     let wZhi = 1 - fastSigmoid(zoneK * (v - zoneHiCenter))
                     v += shadowDensity * wZsh + highlightDensity * wZhi
+                }
+                if useKnee {
+                    v = kneeWarp(
+                        v,
+                        vStar: vStar,
+                        dMinEff: dMinEff[ch],
+                        dMaxEff: dMaxEff[ch],
+                        toeStretch: toeStretchA[ch],
+                        shoulderStretch: shStretchA[ch]
+                    )
                 }
                 let v1 = dMinEff[ch] + softplus(aHL * (v - dMinEff[ch])) / aHL
                 let dens = dMaxEff[ch] - softplus(aSH * (dMaxEff[ch] - v1)) / aSH

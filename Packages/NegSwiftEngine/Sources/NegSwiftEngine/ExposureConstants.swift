@@ -17,6 +17,12 @@ public enum ExposureConstants: Sendable {
     public static let shoulderSharpnessBase: Double = 3
     public static let toeHeight: Double = 0.90
     public static let shoulderHeight: Double = 0.35
+    /// NegPy `KNEE_SPAN_TOE`: stretch past the toe at slider +1 (`2.5^toe`).
+    public static let kneeSpanToe: Double = 2.5
+    /// NegPy `KNEE_SPAN_SHOULDER`: stretch past the shoulder at slider +1 (`1.9^shoulder`).
+    public static let kneeSpanShoulder: Double = 1.9
+    /// NegPy `KNEE_REACH`: fraction of the distance from v* to the paper limit.
+    public static let kneeReach: Double = 0.7
     public static let gradeContrastScale: Double = 2.9
     public static let zoneDensitySharpness: Double = 4
     public static let zoneDensityShadowOffset: Double = 0.75

@@ -1,6 +1,6 @@
-"""S4b gate: Python CPU vs Swift MAE at one zone-offset and one CMY-offset config.
+"""S4b gate: Python CPU vs Swift MAE at zone, CMY, and knee-warp configs.
 
-Same S4 pin as S4a (autos/Lab off). Exit 0 when both variants MAE <= --max-mae.
+Same S4 pin as S4a (autos/Lab off). Exit 0 when all variants MAE <= --max-mae.
 """
 
 from __future__ import annotations
@@ -23,6 +23,11 @@ S4B_CMY = {
     "wb_cyan": 0.3,
     "wb_magenta": -0.2,
     "wb_yellow": 0.5,
+}
+
+S4B_KNEE = {
+    "toe": 0.6,
+    "shoulder": -0.4,
 }
 
 
@@ -52,6 +57,11 @@ def main() -> None:
             "S4b-cmy",
             S4B_CMY,
             "Working-space OETF at S4 pin + CMY offset (autos/Lab off).",
+        ),
+        (
+            "S4b-knee",
+            S4B_KNEE,
+            "Working-space OETF at S4 pin + non-zero Toe/Shoulder knee_warp (autos/Lab off).",
         ),
     )
     reports = []

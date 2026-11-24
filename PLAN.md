@@ -8,7 +8,9 @@ A macOS-only SwiftUI app that reuses **upstream NegPy** as a drop-in processing 
 
 ---
 
-## Plan status (last updated: 2026-09-09)
+## Plan status (last updated: 2026-11-22)
+
+NegPy **0.70.0** oracle pin: native **P0** signed off; **P1** edit-path parity automated (Oklab sat, knee warp, heal paint gate) — human validation open in [docs/MANUAL_TEST_CHECKLIST.md](docs/MANUAL_TEST_CHECKLIST.md).
 
 | Milestone | Status | Notes |
 |-----------|--------|-------|

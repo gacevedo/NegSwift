@@ -4,7 +4,7 @@ Run these after each milestone before moving on. Record date, macOS version, and
 
 **Current app (M0–M15):** fully tested — automated gates and remaining manual rows below are checked. Re-run the [regression smoke](#regression-smoke-any-milestone-after-m4) before a release tag.
 
-**NegPy 0.70 P0** (oracle pin + native default-path parity): automated `compare-s4a/s4b/s5/s8/s12` and Engine pytest are green. Complete the [NegPy 0.70 P0 — human validation](#negpy-070-p0--human-validation) section before treating the pin as signed off.
+**NegPy 0.70 P0** (oracle pin + native default-path parity): **signed off** — automated gates and [human validation](#negpy-070-p0--human-validation) complete. **P1** edit-path parity automated (Oklab sat, knee warp, heal paint gate) — complete [NegPy 0.70 P1](#negpy-070-p1--human-validation) human rows.
 
 Native engine **S0–S14** automated gates are in. **S13a–m** shipped; optional **S13l** and human rows below remain. Record the local ≥16 MP C-41 path in the header before any S look gate. S14 human A/B still needs a named local NEF and ARW.
 
@@ -511,38 +511,65 @@ Validate the oracle pin and native default-path ports (Adobe RGB luma, Shadow Ho
 
 ### Automated (confirm locally)
 
-- [ ] `git -C Vendor/NegPy describe --tags` → `0.70.0`
-- [ ] `cd Engine && uv run negswift-engine info` → `negpy_version` is `0.70.0`
-- [ ] `make compare-s4a compare-s4b compare-s5 compare-s8` — all `ok: true`
-- [ ] `make compare-s12` — MetalParityTests green
-- [ ] `cd Engine && uv run pytest tests/ -q` — green
+- [x] `git -C Vendor/NegPy describe --tags` → `0.70.0`
+- [x] `cd Engine && uv run negswift-engine info` → `negpy_version` is `0.70.0`
+- [x] `make compare-s4a compare-s4b compare-s5 compare-s8` — all `ok: true`
+- [x] `make compare-s12` — MetalParityTests green
+- [x] `cd Engine && uv run pytest tests/ -q` — green
 
 ### App smoke (native Swift)
 
-- [ ] `make build-app` (or Xcode ⌘R, scheme NegSwift) — app launches
-- [ ] Import Folder with a real C-41 roll (≥3 frames) — strip thumbs load; selecting a frame paints a positive preview
-- [ ] New frame without sidecar: orange-mask C-41 stays **C-41**; true B&W film detects **B&W** (wand re-detect OK)
-- [ ] App defaults (autos on): midtones look stable; soft Auto Grade does not crush shadows oddly (Shadow Hold)
-- [ ] Cast: a cool/warm cast negative cleans up with Cast Removal at default strength; no wild green/magenta swing vs NegPy 0.70
-- [ ] Chroma denoise (default on): color grain softens vs a forced `chroma_denoise: 0` sidecar; B&W mode does not blur luminance grain the same way
-- [ ] Density / Grade / Saturation / zone tone / CMY still update the preview; export JPEG of one frame looks like the canvas
-- [ ] Quit and reopen — edits restore from `.negpy`
+- [x] `make build-app` (or Xcode ⌘R, scheme NegSwift) — app launches
+- [x] Import Folder with a real C-41 roll (≥3 frames) — strip thumbs load; selecting a frame paints a positive preview
+- [x] New frame without sidecar: orange-mask C-41 stays **C-41**; true B&W film detects **B&W** (wand re-detect OK)
+- [x] App defaults (autos on): midtones look stable; soft Auto Grade does not crush shadows oddly (Shadow Hold)
+- [x] Cast: a cool/warm cast negative cleans up with Cast Removal at default strength; no wild green/magenta swing vs NegPy 0.70
+- [x] Chroma denoise (default on): color grain softens vs a forced `chroma_denoise: 0` sidecar; B&W mode does not blur luminance grain the same way
+- [x] Density / Grade / Saturation / zone tone / CMY still update the preview; export JPEG of one frame looks like the canvas
+- [x] Quit and reopen — edits restore from `.negpy`
 
 ### Sidecar / migration
 
-- [ ] Open a **pre-0.70** `.negpy` that had `toe_width` / `shoulder_width` — app loads without error; file re-saves without those keys
-- [ ] Same migrated sidecar opens in NegPy desktop 0.70 (lite keys match; no unknown-key storm)
-- [ ] Optional: old `narrowband_scan: true` on a C-41 frame migrates to `paper_profile: pakon` (Neutral LUT path may still ignore stock look — expected for P0)
+- [x] Open a **pre-0.70** `.negpy` that had `toe_width` / `shoulder_width` — app loads without error; file re-saves without those keys
+- [x] Same migrated sidecar opens in NegPy desktop 0.70 (lite keys match; no unknown-key storm)
+- [x] Optional: old `narrowband_scan: true` on a C-41 frame migrates to `paper_profile: pakon` (Neutral LUT path may still ignore stock look — expected for P0)
 
 ### A/B look (same scan, app defaults)
 
-- [ ] Named local C-41 TIFF: NegSwift native vs NegPy 0.70 desktop — density, color cast, and Lab sharpen/denoise feel matched (not pixel-identical; holder edges can differ)
-- [ ] Optional: NegSwift vs NegSwift-Python at the same defaults — same check
-- [ ] Still wrong / deferred (do not fail P0): non-zero Toe/Shoulder knee warp, Oklab saturation nuance, heal optical gate, print-stock LUTs, Preflash / Hold Black UI
+- [x] Named local C-41 TIFF: NegSwift native vs NegPy 0.70 desktop — density, color cast, and Lab sharpen/denoise feel matched (not pixel-identical; holder edges can differ)
+- [x] Optional: NegSwift vs NegSwift-Python at the same defaults — same check
+- [x] Deferred edit-path items moved to [P1](#negpy-070-p1--human-validation) (automated done; human rows open). Later still: print-stock LUTs, Preflash / Hold Black UI
 
 ### Still wrong after P0
 
-- [ ] Document any frame where native and NegPy 0.70 disagree badly (path + settings); file under native parity, not UI
+- [x] No frame documented where native and NegPy 0.70 disagree badly enough to block P0 (holder/edge MAE spikes remain expected)
+
+---
+
+## NegPy 0.70 P1 — human validation
+
+Edit-path parity after P0: Oklab saturation, Toe/Shoulder `knee_warp`, heal optical paint gate. Use scheme **NegSwift** (native). A/B against NegPy desktop 0.70 or **NegSwift-Python**.
+
+**Header for this pass:** fill Date / macOS / NegPy tag `0.70.0` / NegSwift commit / named scan above.
+
+### Automated
+
+- [x] `make compare-s4a compare-s4b compare-s5 compare-s8 compare-s12` — still green (sat=1 / toe=0 / no-heal defaults); S4b-knee + S8-chroma pins green
+- [x] Native unit tests: PhotoLab Oklab sat, PrintCurve knee warp, HealInpaint paint gate (`make test-native-engine` filters as needed)
+- [x] Saturation ≠ 1 compare pin (S8-chroma) + PhotoLab/MetalParity CPU↔Metal MAE at 0.7 / 1.3 green
+
+### App / look
+
+- [ ] Saturation scrub below and above 1.0 updates preview; skin tones do not shift hue oddly vs NegPy at the same sat
+- [ ] Sidecar with non-zero `toe` / `shoulder` (from NegPy desktop or hand-edit) changes shadow/highlight roll-off vs 0/0; 0/0 matches P0 look
+- [ ] Scratch tool: dense hair/speck under a stroke heals; clean grain under the same stroke stays (optical gate)
+- [ ] Export JPEG of a sat-adjusted + healed frame matches the canvas
+
+### Deferred beyond P1
+
+- [ ] Preflash / Hold Black lite UI
+- [ ] Print-stock LUTs (non-Neutral `paper_profile`)
+- [ ] RAW `user_sat` white-level pin
 
 ---
 

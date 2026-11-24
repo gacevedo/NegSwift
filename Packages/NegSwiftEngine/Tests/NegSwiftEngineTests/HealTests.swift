@@ -195,12 +195,57 @@ struct HealTests {
             pixels: grainy(width: 100, height: 100, level: 0.5, sigma: 0.01, seed: 21)
         )
         let size = HealInpaint.sizeAtRef(diameterPx: 15, width: 100, height: 100)
+        // A drag (span > radius) that finds no optical mark must leave grain alone.
         let score = HealInpaint.strokesToScore(
             image,
-            strokes: [HealStroke(points: [HealPoint(x: 0.5, y: 0.5)], size: size)],
+            strokes: [HealStroke(
+                points: [
+                    HealPoint(x: 0.35, y: 0.5),
+                    HealPoint(x: 0.65, y: 0.5),
+                ],
+                size: size
+            )],
             spots: []
         )
         #expect(score == nil)
+    }
+
+    @Test func paintGateRepairsDarkSpeckLeavesCleanGrain() {
+        var pixels = grainy(width: 100, height: 100, level: 0.5, sigma: 0.01, seed: 7)
+        for y in 49..<52 {
+            for x in 49..<52 {
+                let i = (y * 100 + x) * 3
+                pixels[i] = 0.05
+                pixels[i + 1] = 0.05
+                pixels[i + 2] = 0.05
+            }
+        }
+        let image = LinearRGBBuffer(width: 100, height: 100, pixels: pixels)
+        let size = HealInpaint.sizeAtRef(diameterPx: 18, width: 100, height: 100)
+        let stroke = HealStroke(
+            points: [
+                HealPoint(x: 0.4, y: 0.5),
+                HealPoint(x: 0.5, y: 0.5),
+                HealPoint(x: 0.6, y: 0.5),
+            ],
+            size: size
+        )
+        let out = HealInpaint.bake(image, strokes: [stroke])
+        var repairedMin: Float = 1
+        for y in 49..<52 {
+            for x in 49..<52 {
+                let i = (y * 100 + x) * 3
+                repairedMin = min(repairedMin, out.pixels[i], out.pixels[i + 1], out.pixels[i + 2])
+            }
+        }
+        #expect(repairedMin > 0.25)
+        // Far from the stroke the source stays byte-identical.
+        for y in 0..<100 {
+            for x in 0..<20 {
+                let i = (y * 100 + x) * 3
+                #expect(out.pixels[i] == image.pixels[i])
+            }
+        }
     }
 
     @Test func healBakesBeforeGeometry() throws {

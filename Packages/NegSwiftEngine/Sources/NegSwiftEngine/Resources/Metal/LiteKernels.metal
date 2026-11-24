@@ -48,9 +48,23 @@ struct ExposureUniforms {
     uint mode;
     uint useSplit;
     uint useZone;
+    uint useKnee;
     float bpcBlack;
-    float _pad0;
+    float4 toeStretch;
+    float4 shoulderStretch;
 };
+
+inline float knee_warp(float v, float v_star, float d_min_eff, float d_max_eff,
+                       float toe_stretch, float shoulder_stretch) {
+    float x = v - v_star;
+    bool hl = x < 0.0;
+    float reach = 0.7;
+    float r = hl ? max(reach * (v_star - d_min_eff), 1e-6)
+                 : max(reach * (d_max_eff - v_star), 1e-6);
+    float inv = hl ? (1.0 / shoulder_stretch) : (1.0 / toe_stretch);
+    float u = x / r;
+    return v_star + x * (inv + (1.0 - inv) / sqrt(1.0 + u * u));
+}
 
 struct LabUniforms {
     float saturation;
@@ -151,27 +165,61 @@ inline bool in_gamut_lab(float3 lab) {
     return r >= -tol && r <= 1.0 + tol && g >= -tol && g <= 1.0 + tol && b >= -tol && b <= 1.0 + tol;
 }
 
-inline float gamut_aware_chroma_eff(float3 lab, float saturation) {
-    if (saturation <= 1.0) {
-        return saturation;
-    }
-    if (in_gamut_lab(float3(lab.x, lab.y * saturation, lab.z * saturation))) {
-        return saturation;
+// Adobe RGB linear ↔ Oklab (NegPy OK_LMS / OK_RGB / OK_LAB / OK_LAB_INV).
+inline float3 rgb_to_oklab(float3 rgb) {
+    float3 c = max(rgb, 0.0);
+    float3 lms = pow(float3(
+        dot(float3(0.576470467, 0.369889566, 0.053639967), c),
+        dot(float3(0.296350558, 0.591667029, 0.111982413), c),
+        dot(float3(0.123509264, 0.219525143, 0.656965594), c)
+    ), 1.0 / 3.0);
+    return float3(
+        dot(float3(0.2104542553, 0.7936177850, -0.0040720468), lms),
+        dot(float3(1.9779984951, -2.4285922050, 0.4505937099), lms),
+        dot(float3(0.0259040371, 0.7827717662, -0.8086757660), lms)
+    );
+}
+
+inline float3 oklab_to_rgb(float3 lab, float k) {
+    float3 v = float3(lab.x, lab.y * k, lab.z * k);
+    float3 r = float3(
+        dot(float3(0.999999998, 0.396337792, 0.215803758), v),
+        dot(float3(1.000000009, -0.105561342, -0.063854175), v),
+        dot(float3(1.000000055, -0.089484182, -1.291485538), v)
+    );
+    float3 lms = r * r * r;
+    return float3(
+        dot(float3(2.553867783, -1.621790027, 0.067922244), lms),
+        dot(float3(-1.268519417, 2.609797725, -0.341278309), lms),
+        dot(float3(-0.056250165, -0.567168402, 1.623418568), lms)
+    );
+}
+
+inline bool in_gamut_rgb(float3 rgb) {
+    float tol = 1e-4;
+    return all(rgb >= float3(-tol)) && all(rgb <= float3(1.0 + tol));
+}
+
+// NegPy oklab_chroma_block / lab.wgsl oklab_saturate.
+inline float3 oklab_saturate(float3 rgb, float saturation) {
+    float3 lab = rgb_to_oklab(rgb);
+    float3 full = oklab_to_rgb(lab, saturation);
+    if (saturation <= 1.0 || in_gamut_rgb(full)) {
+        return full;
     }
     float lo = 1.0;
     float hi = saturation;
-    bool still_ok = in_gamut_lab(lab);
+    bool still_ok = in_gamut_rgb(oklab_to_rgb(lab, 1.0));
     for (int i = 0; i < 10; i++) {
         float mid = (lo + hi) * 0.5;
-        if (still_ok && in_gamut_lab(float3(lab.x, lab.y * mid, lab.z * mid))) {
+        if (still_ok && in_gamut_rgb(oklab_to_rgb(lab, mid))) {
             lo = mid;
         } else {
             hi = mid;
         }
     }
-    float s_max = max(lo, 1.0 + 1e-4);
-    float knee = s_max - 1.0;
-    return 1.0 + knee * (1.0 - exp(-(saturation - 1.0) / knee));
+    float knee = max(lo, 1.0 + 1e-4) - 1.0;
+    return oklab_to_rgb(lab, 1.0 + knee * (1.0 - exp(-(saturation - 1.0) / knee)));
 }
 
 inline float skin_weight(float3 lab) {
@@ -280,6 +328,12 @@ kernel void exposure_main(
             float wZsh = fast_sigmoid(params.zoneK * (v - params.zoneShCenter));
             float wZhi = 1.0 - fast_sigmoid(params.zoneK * (v - params.zoneHiCenter));
             v = v + params.shadowDensity * wZsh + params.highlightDensity * wZhi;
+        }
+        if (params.useKnee != 0u) {
+            v = knee_warp(
+                v, params.vStar, params.dMinEff[ch], params.dMaxEff[ch],
+                params.toeStretch[ch], params.shoulderStretch[ch]
+            );
         }
         float v1 = params.dMinEff[ch] + softplus(params.aHL[ch] * (v - params.dMinEff[ch])) / params.aHL[ch];
         dens[ch] = params.dMaxEff[ch] - softplus(params.aSH[ch] * (params.dMaxEff[ch] - v1)) / params.aSH[ch];
@@ -429,9 +483,8 @@ kernel void lab_apply(
     float3 color = inputTex.read(gid).rgb;
     float3 lab = rgb_to_lab(color);
     if (params.saturation != 1.0) {
-        float eff = gamut_aware_chroma_eff(lab, params.saturation);
-        lab.y *= eff;
-        lab.z *= eff;
+        // Oklab chroma scale; restore CIELAB L* so sharpen below stays valid.
+        lab = float3(lab.x, rgb_to_lab(oklab_saturate(color, params.saturation)).yz);
     }
     if (params.skinProtection > 0.0) {
         lab = skin_chroma_rein(lab, params.skinProtection);

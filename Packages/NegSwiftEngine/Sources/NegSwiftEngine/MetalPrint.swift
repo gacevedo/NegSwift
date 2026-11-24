@@ -200,8 +200,10 @@ extension MetalPrint {
         var mode: UInt32
         var useSplit: UInt32
         var useZone: UInt32
+        var useKnee: UInt32
         var bpcBlack: Float
-        var pad0: Float = 0
+        var toeStretch: SIMD4<Float>
+        var shoulderStretch: SIMD4<Float>
     }
 
     private struct LabUniforms {
@@ -547,7 +549,10 @@ extension MetalPrint {
         let hg = params.highlightGradeDeltas
         let useSplit = sg.0 != 0 || sg.1 != 0 || sg.2 != 0 || hg.0 != 0 || hg.1 != 0 || hg.2 != 0
         let useZone = params.shadowDensity != 0 || params.highlightDensity != 0
+        let useKnee = params.toeStretch != 1 || params.shoulderStretch != 1
         let zoneCenter = ExposureConstants.referencePrintDensity
+        let toeStretch = Float(params.toeStretch)
+        let shoulderStretch = Float(params.shoulderStretch)
         return ExposureUniforms(
             pivots: simd3(params.pivots),
             slopes: simd3(params.slopes),
@@ -575,7 +580,10 @@ extension MetalPrint {
             mode: params.processMode == .bwNegative ? 1 : 0,
             useSplit: useSplit ? 1 : 0,
             useZone: useZone ? 1 : 0,
-            bpcBlack: params.bpc ? Float(b.bpcBlack) : 0
+            useKnee: useKnee ? 1 : 0,
+            bpcBlack: params.bpc ? Float(b.bpcBlack) : 0,
+            toeStretch: SIMD4(toeStretch, toeStretch, toeStretch, 0),
+            shoulderStretch: SIMD4(shoulderStretch, shoulderStretch, shoulderStretch, 0)
         )
     }
 

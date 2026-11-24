@@ -47,6 +47,10 @@ public enum PhotometricPrint: Sendable {
         public var curvatures: (Double, Double, Double)
         public var toe: Double
         public var shoulder: Double
+        /// NegPy knee_warp stretch (`2.5^toe`); 1 is identity.
+        public var toeStretch: Double
+        /// NegPy knee_warp stretch (`1.9^shoulder`); 1 is identity.
+        public var shoulderStretch: Double
         public var dMin: Double
         public var bpc: Bool
         public var shadowDensity: Double
@@ -146,7 +150,7 @@ public enum PhotometricPrint: Sendable {
             anchor: meters.meteredAnchor,
             shadowPoint: meters.shadowPoint
         )
-        let (toeEff, shEff) = PrintCurve.gradeCoupledShape(
+        let knees = PrintCurve.printKnees(
             slopeG: params.slopes.1,
             toe: Double(config.toe),
             shoulder: Double(config.shoulder)
@@ -179,8 +183,10 @@ public enum PhotometricPrint: Sendable {
             pivots: params.pivots,
             slopes: params.slopes,
             curvatures: params.curvatures,
-            toe: toeEff,
-            shoulder: shEff,
+            toe: knees.toeHeight,
+            shoulder: knees.shoulderHeight,
+            toeStretch: knees.toeStretch,
+            shoulderStretch: knees.shoulderStretch,
             dMin: config.dMin,
             bpc: config.bpc,
             shadowDensity: Double(config.shadowDensity) + shadowHold,
@@ -223,6 +229,8 @@ public enum PhotometricPrint: Sendable {
             curvatures: params.curvatures,
             toe: params.toe,
             shoulder: params.shoulder,
+            toeStretch: params.toeStretch,
+            shoulderStretch: params.shoulderStretch,
             dMin: params.dMin,
             midtoneGamma: ExposureConstants.paperMidtoneGamma,
             bpc: params.bpc,

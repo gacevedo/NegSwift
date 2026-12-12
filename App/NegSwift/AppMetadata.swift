@@ -17,28 +17,11 @@ enum AppMetadata {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0"
     }
 
-    /// Asset-catalog icons populate ``AppIcon.icns`` in the bundle but not ``NSApp/applicationIconImage``.
+    /// The system-rendered app icon (Liquid Glass, follows light/dark/tinted) from `AppIcon.icon`.
+    /// Do not assign this to `NSApp.applicationIconImage`: that pins a static image in the Dock.
     static var appIcon: NSImage? {
-        if let url = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
-           let image = NSImage(contentsOf: url),
-           image.isValid
-        {
-            return image
-        }
-        if let image = NSImage(named: "AppIcon"), image.isValid {
-            return image
-        }
-        let workspaceIcon = NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
-        if workspaceIcon.isValid {
-            return workspaceIcon
-        }
-        return NSApp?.applicationIconImage
-    }
-
-    static func syncApplicationIcon() {
-        guard let app = NSApp else { return }
-        guard app.applicationIconImage == nil, let icon = appIcon else { return }
-        app.applicationIconImage = icon
+        let icon = NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
+        return icon.isValid ? icon : NSApp?.applicationIconImage
     }
 
     static var copyrightLine: String {

@@ -30,9 +30,6 @@ struct NegSwiftApp: App {
             )
                 .frame(minWidth: 1000, minHeight: 640)
                 .defaultAppStorage(AppPreferencesStorage.defaults)
-                .onAppear {
-                    AppMetadata.syncApplicationIcon()
-                }
                 .task {
                     await engineSession.start()
                     await UITestSupport.runAutomation(session: engineSession)

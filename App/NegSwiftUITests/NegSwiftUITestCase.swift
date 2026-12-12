@@ -23,8 +23,7 @@ class NegSwiftUITestCase: XCTestCase {
 
     func configureLaunchEnvironment() {
         app.launchEnvironment["NEGSWIFT_UI_TEST_DEFAULTS_SUITE"] = "uitest.\(UUID().uuidString)"
-        // The runner cannot seed the app's defaults; the argument domain reaches it on every read.
-        app.launchArguments = ["-negSwift.sidebar.scratch", "YES"]
+        app.launchArguments = []
     }
 
     func relaunch(
@@ -66,13 +65,26 @@ class NegSwiftUITestCase: XCTestCase {
     }
 
     func waitForEngineReady(timeout: TimeInterval = 90) throws {
-        let openFolder = app.buttons[AccessibilityID.openFolder]
-        XCTAssertTrue(openFolder.waitForExistence(timeout: timeout), "Open Folder control missing")
-        try waitUntilEnabled(openFolder, timeout: timeout, message: "Engine did not become ready")
+        let open = openControl()
+        XCTAssertTrue(open.waitForExistence(timeout: timeout), "Open toolbar menu missing")
+        try waitUntilEnabled(open, timeout: timeout, message: "Engine did not become ready")
+    }
+
+    /// Toolbar "+" menu (Open Folder… / Open File…).
+    func openControl() -> XCUIElement {
+        app.descendants(matching: .any)
+            .matching(identifier: AccessibilityID.open)
+            .firstMatch
+    }
+
+    func quickExportControl() -> XCUIElement {
+        app.descendants(matching: .any)
+            .matching(identifier: AccessibilityID.quickExport)
+            .firstMatch
     }
 
     func waitForImportComplete(timeout: TimeInterval = 120) throws {
-        let quickExport = app.buttons[AccessibilityID.quickExport]
+        let quickExport = quickExportControl()
         XCTAssertTrue(quickExport.waitForExistence(timeout: timeout), "Quick Export control missing")
         try waitUntilEnabled(quickExport, timeout: timeout, message: "Import or preview did not finish")
     }
@@ -83,22 +95,34 @@ class NegSwiftUITestCase: XCTestCase {
             .firstMatch
     }
 
+    func scratchBrushSize() -> XCUIElement {
+        app.descendants(matching: .any)
+            .matching(identifier: AccessibilityID.scratchBrushSize)
+            .firstMatch
+    }
+
+    /// The inspector Repair section (brush size) exists only while the scratch tool is on.
     func setScratchToolActive(_ active: Bool, timeout: TimeInterval = 10) throws {
         let toggle = scratchToolToggle()
         XCTAssertTrue(toggle.waitForExistence(timeout: timeout), "Scratch tool toggle missing")
-        let isOn = (toggle.value as? String) == "1" || toggle.value as? Bool == true
-        if isOn != active {
+        if scratchBrushSize().exists != active {
             toggle.click()
         }
         if active {
-            XCTAssertTrue(
-                app.descendants(matching: .any)
-                    .matching(identifier: AccessibilityID.scratchBrushSize)
-                    .firstMatch
-                    .waitForExistence(timeout: timeout),
-                "Scratch tool controls did not appear"
-            )
+            XCTAssertTrue(scratchBrushSize().waitForExistence(timeout: timeout), "Scratch tool controls did not appear")
+        } else {
+            try waitForScratchControlsHidden(timeout: timeout)
         }
+    }
+
+    func waitForScratchControlsHidden(timeout: TimeInterval = 10) throws {
+        let gone = NSPredicate(format: "exists == false")
+        let expectation = XCTNSPredicateExpectation(predicate: gone, object: scratchBrushSize())
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [expectation], timeout: timeout),
+            .completed,
+            "Scratch tool controls did not hide"
+        )
     }
 
     func previewCanvas(timeout: TimeInterval = 30) throws -> XCUIElement {
@@ -244,6 +268,7 @@ enum UITestLaunch {
 }
 
 enum AccessibilityID {
+    static let open = "negSwift.open"
     static let openFolder = "negSwift.openFolder"
     static let openFile = "negSwift.openFile"
     static let quickExport = "negSwift.quickExport"

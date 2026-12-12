@@ -25,7 +25,10 @@ struct FilmStripItem: Identifiable, Equatable {
 struct FilmStripView: View {
     let frames: [FilmStripItem]
     let selectedIDs: Set<UUID>
+    let canOpen: Bool
     let onSelectionChange: (Set<UUID>) -> Void
+    let onOpenFolder: () -> Void
+    let onOpenFile: () -> Void
 
     var body: some View {
         if frames.isEmpty {
@@ -33,7 +36,13 @@ struct FilmStripView: View {
                 Label("No Frames", systemImage: "film")
             } description: {
                 Text("Open a folder or file to see frames.")
+            } actions: {
+                Button("Open Folder…", action: onOpenFolder)
+                    .accessibilityIdentifier("negSwift.openFolder")
+                Button("Open File…", action: onOpenFile)
+                    .accessibilityIdentifier("negSwift.openFile")
             }
+            .disabled(!canOpen)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             List(selection: selection) {

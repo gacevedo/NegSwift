@@ -28,30 +28,13 @@ struct ContentView: View {
                 .navigationTitle(windowTitle)
                 .navigationSubtitle(windowSubtitle)
                 .toolbar {
-                    ToolbarItem(placement: .primaryAction) {
-                        HStack(spacing: 8) {
-                            Button("Quick Export") {
-                                Task { await engineSession.quickExport() }
-                            }
-                            .disabled(!engineSession.engineReady || engineSession.selectedFrameID == nil || engineSession.isExporting)
-                            .accessibilityIdentifier("negSwift.quickExport")
-
-                            Button("Export…") {
-                                showExportSheet = true
-                            }
-                            .disabled(!engineSession.engineReady || engineSession.selectedFrameID == nil || engineSession.isExporting)
-                            .accessibilityIdentifier("negSwift.exportSheet")
-                        }
-                    }
-                    ToolbarItem(placement: .primaryAction) {
-                        Button {
-                            showInspector.toggle()
-                        } label: {
-                            Label("Inspector", systemImage: "sidebar.trailing")
-                        }
-                        .help(showInspector ? "Hide Inspector (⌃⌘I)" : "Show Inspector (⌃⌘I)")
-                        .accessibilityIdentifier("negSwift.inspectorToggle")
-                    }
+                    MainToolbar(
+                        session: engineSession,
+                        isAtFit: previewZoom.isAtFit(),
+                        showInspector: $showInspector,
+                        onToggleZoom: { zoomToggleNonce &+= 1 },
+                        onShowExportSheet: { showExportSheet = true }
+                    )
                 }
                 .inspector(isPresented: $showInspector) {
                     InspectorView(
@@ -112,38 +95,42 @@ struct ContentView: View {
         FilmStripView(
             frames: engineSession.frames.map(FilmStripItem.init),
             selectedIDs: filmStripSelection,
+            canOpen: engineSession.engineReady,
             onSelectionChange: { ids in
                 Task { await engineSession.selectFrames(ids) }
-            }
+            },
+            onOpenFolder: { Task { await openFolder() } },
+            onOpenFile: { Task { await openFile() } }
         )
-        .safeAreaInset(edge: .top, spacing: 0) {
-            HStack(spacing: 8) {
-                Button("Open Folder…") {
-                    Task {
-                        guard let url = await FolderPicker.chooseFolder(
-                            prompt: "Open Folder",
-                            recentKind: .importFolder
-                        ) else { return }
-                        await engineSession.importFolder(at: url)
-                    }
+        .toolbar {
+            ToolbarItem {
+                Menu {
+                    Button("Open Folder…") { Task { await openFolder() } }
+                    Button("Open File…") { Task { await openFile() } }
+                        .disabled(engineSession.isRenderingPreview)
+                } label: {
+                    Label("Open", systemImage: "plus")
                 }
+                .menuIndicator(.hidden)
+                .help("Open a folder or scan file (⌘O)")
                 .disabled(!engineSession.engineReady)
-                .accessibilityIdentifier("negSwift.openFolder")
-
-                Button("Open File…") {
-                    Task {
-                        guard let url = await FolderPicker.chooseScanFile() else { return }
-                        await engineSession.importFileFromPicker(url)
-                    }
-                }
-                .disabled(!engineSession.engineReady || engineSession.isRenderingPreview)
-                .accessibilityIdentifier("negSwift.openFile")
+                .accessibilityIdentifier("negSwift.open")
             }
-            .controlSize(.small)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
         }
+    }
+
+    private func openFolder() async {
+        guard let url = await FolderPicker.chooseFolder(
+            prompt: "Open Folder",
+            recentKind: .importFolder
+        ) else { return }
+        await engineSession.importFolder(at: url)
+    }
+
+    private func openFile() async {
+        guard !engineSession.isRenderingPreview else { return }
+        guard let url = await FolderPicker.chooseScanFile() else { return }
+        await engineSession.importFileFromPicker(url)
     }
 
     private var filmStripSelection: Set<UUID> {
@@ -301,10 +288,33 @@ struct ContentView: View {
                             .glassEffect(in: .rect(cornerRadius: 8))
                             .accessibilityIdentifier("negSwift.previewError")
                     }
+                    if let hint = toolHint {
+                        Text(hint)
+                            .font(.callout)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
+                            .glassEffect(in: .capsule)
+                            .allowsHitTesting(false)
+                            .accessibilityIdentifier("negSwift.toolHint")
+                    }
                 }
             }
             .padding()
         }
+    }
+
+    /// One-line instructions for the active canvas tool.
+    private var toolHint: String? {
+        guard engineSession.previewImage != nil, !engineSession.isExporting else { return nil }
+        if engineSession.isScratchToolActive {
+            return engineSession.scratchInProgressPoints.isEmpty
+                ? "Click points along a scratch or hair — click, don't drag"
+                : "Return to apply · Esc to clear points"
+        }
+        if engineSession.isCropToolActive {
+            return "Drag the box to crop · Return or click outside to apply"
+        }
+        return nil
     }
 
     private var previewLoadingOverlay: some View {

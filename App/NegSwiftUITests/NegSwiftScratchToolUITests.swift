@@ -23,10 +23,6 @@ final class NegSwiftScratchToolUITests: NegSwiftUITestCase {
         XCTAssertTrue(scratchToolToggle().exists)
 
         try setScratchToolActive(false)
-        XCTAssertTrue(
-            app.staticTexts["Turn on Scratch Tool, then click along scratches or hairs on the preview."]
-                .waitForExistence(timeout: 5)
-        )
     }
 
     func testScratchToolShiftShortcutToggles() throws {
@@ -43,10 +39,7 @@ final class NegSwiftScratchToolUITests: NegSwiftUITestCase {
         )
 
         app.typeKey("s", modifierFlags: [.shift])
-        XCTAssertTrue(
-            app.staticTexts["Turn on Scratch Tool, then click along scratches or hairs on the preview."]
-                .waitForExistence(timeout: 10)
-        )
+        try waitForScratchControlsHidden()
     }
 
     func testScratchPolylineFinishViaEnter() throws {
@@ -64,7 +57,7 @@ final class NegSwiftScratchToolUITests: NegSwiftUITestCase {
         try waitForScratchUndoHeal()
     }
 
-    func testScratchPolylineFinishViaSidebarButton() throws {
+    func testScratchPolylineFinishViaInspectorButton() throws {
         relaunch(importPath: Self.fixtureScanURL.path, scratchSeedPoints: twoPointSeed)
         try waitForEngineReady()
         try waitForImportComplete()

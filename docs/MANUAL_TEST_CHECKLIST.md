@@ -331,6 +331,19 @@ Sidebar is the film strip only; adjustments live in a trailing inspector; window
 
 ---
 
+## UI modernization — Phase 2 (toolbar and tools)
+
+Tools, geometry, zoom and export move to the toolbar; tool options appear in the inspector only while the tool is on.
+
+- [x] Automated: UI tests find Open (+), Quick Export / Export…, Crop and Scratch toggles in the toolbar; Repair controls hide when the scratch tool turns off (`NegSwiftUITests`)
+- [x] Human: + menu offers Open Folder… / Open File… with and without frames loaded
+- [x] Human: Crop and Scratch toolbar toggles show their inspector section only while on; canvas shows a one-line hint for the active tool
+- [x] Human: Rotate Left / Right, Flip menu and zoom toggle act on the current frame
+- [x] Human: Tone and Color sections start expanded
+- [ ] Human: toolbar items fit at the default window width with sidebar and inspector open
+
+---
+
 ## Native Swift engine (S0–S15)
 
 Swift is the default **app** backend (M16). Parity A/B uses `make compare-*` scripts or a **NegSwift-Python** build on the **same** named scan, then the checks below. Do not fail a vertical for items listed under **Still wrong** in the native-engine plan. Do not compare Swift-at-S4 to Python-at-app-defaults (autos + sharpen on) — that is S5+S8.

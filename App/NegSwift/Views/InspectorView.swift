@@ -11,10 +11,9 @@ struct InspectorView: View {
     var onResetAdjustments: () -> Void
     var onShowEngine: () -> Void
 
-    @AppStorage("negSwift.sidebar.tone") private var toneExpanded = false
-    @AppStorage("negSwift.sidebar.color") private var colorExpanded = false
-    @AppStorage("negSwift.sidebar.crop") private var cropExpanded = true
-    @AppStorage("negSwift.sidebar.scratch") private var scratchExpanded = false
+    // New keys (not negSwift.sidebar.*) so sections collapsed in the old shared sidebar start expanded.
+    @AppStorage("negSwift.inspector.tone") private var toneExpanded = true
+    @AppStorage("negSwift.inspector.color") private var colorExpanded = true
 
     var body: some View {
         Form {
@@ -22,9 +21,13 @@ struct InspectorView: View {
                 ProcessModePickerView(session: session)
             }
 
-            GeometryPanelView(session: session, isExpanded: $cropExpanded)
+            if session.isCropToolActive {
+                GeometryPanelView(session: session)
+            }
 
-            ScratchPanelView(session: session, isExpanded: $scratchExpanded)
+            if session.isScratchToolActive {
+                ScratchPanelView(session: session)
+            }
 
             ControlsPanelView(
                 session: session,

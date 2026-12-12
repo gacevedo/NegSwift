@@ -1,95 +1,87 @@
 # NegSwift
 
-macOS-native app for **quick film scan processing** — import negatives, adjust crop, tone and color, export. The shipping app links the **Swift (native)** engine in `Packages/NegSwiftEngine` (in-process, CPU-first, Metal for selected stages). Python remains the **parity oracle** for `make compare-*` and `Engine/` pytest — build it with the **NegSwift-Python** scheme when you need the subprocess path.
+**Turn film negative scans into finished photos on your Mac.**
 
-| Backend | Role | How it runs |
-|---------|------|-------------|
-| **Swift (native)** — default | Approved in-process port of the NegSwift lite path | Linked into the app; no subprocess |
-| **Python (oracle)** — dev only | Full [NegPy](https://github.com/marcinz606/NegPy) pipeline | `Engine/.venv` subprocess via **NegSwift-Python** scheme; not shipped |
+NegSwift is a simple, fast app for converting scanned colour and black-and-white negatives. Open a folder of scans, let NegSwift crop, straighten and expose each frame, fine-tune what you need, and export. It's built on the colour science of [NegPy](https://github.com/marcinz606/NegPy) and keeps your edits compatible with it.
 
-Both backends speak the same [NDJSON protocol](docs/ENGINE_PROTOCOL.md). Engine selection is **compile-time** — see [docs/ENGINE_SELECTION.md](docs/ENGINE_SELECTION.md).
+<!-- Screenshot: replace with a capture of the current window (film strip · canvas · inspector). -->
 
-**Platform:** macOS 14+ only. **License:** GPL-3.0 (see [LICENSE](LICENSE) and [NOTICE](NOTICE)). Camera RAW uses [LibRaw](https://www.libraw.org/) (LGPL-2.1 or CDDL-1.0).
+## Features
 
-<img width="1317" height="836" alt="image" src="https://github.com/user-attachments/assets/a016a10e-1fdc-4238-967d-4d50a2520064" />
+### Open and browse
+- Open a folder of scans or individual files, or drag them onto the window.
+- Works with TIFF, PNG, JPEG, HEIC and camera RAW files (RAF, NEF, DNG and others).
+- Browse every frame in the film strip. Select several with ⌘-click or ⇧-click, and move between frames with the arrow keys.
 
-## What you get
+### Automatic first pass
+Each new scan gets a sensible starting point, and you can turn each step off in Settings:
+- **Colour or B&W:** detects whether a frame is a C-41 colour negative or a black-and-white negative.
+- **Auto crop:** trims the scanner bed around the frame.
+- **Straighten:** levels the frame to the film edges.
+- **Upright:** turns sideways or upside-down photos of people and pets the right way up.
+- **Dust removal:** optionally finds and removes small dust specks, with no infrared scan needed.
 
-- **Import** — open a folder of scans; film strip with lazy thumbnails; drag-and-drop
-- **Process** — C-41 and B&W negatives; auto density / auto grade; density, grade, saturation; zone tone (shadows/highlights density and split grade); WB cyan / magenta / yellow
-- **Geometry** — auto crop, rotation, reflection, aspect presets
-- **Retouch** — scratch tool (polyline heal along hairs and scratches)
-- **Export** — JPEG and TIFF (sRGB); single frame or batch (all / multi-select)
-- **Compatibility** — `.negpy` sidecars and the same `WorkspaceConfig` as desktop NegPy; edits round-trip
+### Tone and colour
+- **Auto Density** and **Auto Grade** set exposure and contrast from the image.
+- Adjust **Print Density**, **Grade** (ISO-R) and **Chroma**.
+- **Zone controls:** separate density and grade for shadows and highlights.
+- **Colour filtration:** cyan, magenta and yellow, like a colour enlarger.
+- Every slider shows its effect in its track. Double-click a slider's knob to reset it.
 
-Advanced workflows (scanner capture, dodge/burn, gear library, soft proof, contact sheets, etc.) are not available (use NegPy desktop instead).
+### Crop and rotate
+- Draw and adjust the crop on the image, freely or at a fixed ratio (1:1, 3:2, 4:5, 6:7, 65:24, 16:9 and more).
+- Fine-rotate to straighten, rotate in 90° steps, or flip horizontally or vertically.
 
-## Status
+### Clean up
+- **Scratch tool:** click along a scratch or hair and NegSwift heals it. Undo the last heal with ⌘Z.
 
-| Track | Status |
-|-------|--------|
-| **M0–M15** (lite shell) | **Feature complete** — import, controls, crop, export, batch export, scratch tool, zone tone |
-| **M12** (performance) | **In progress** — JPEG preview transport and instant revisit done; manual benches remain |
-| **S0–S14** (native engine) | **S13 automated done** — S13a–m and S14 camera RAW shipped; optional S13l + human rows remain |
+### Export
+- **Quick Export:** one click saves a JPEG sized for sharing to your Downloads folder.
+- **Export…:** choose JPEG or TIFF, full size or a long-edge size in pixels, JPEG quality, and destination.
+- Export the current frame, the selected frames, or the whole roll at once.
 
-See **[PLAN.md](PLAN.md)** for the full roadmap. Contributors and agents: read **[AGENTS.md](AGENTS.md)** first.
+### Your edits are safe
+- Edits save automatically in a small `.negpy` file next to each scan. Your original scans are never changed.
+- The same files open in [NegPy](https://github.com/marcinz606/NegPy) desktop, so you can move a frame there for advanced work and back again.
 
-```bash
-make sync                  # init submodule + uv sync (oracle / pytest)
-make test                  # native SwiftPM + Swift tests + engine pytest
-make test-native-engine    # NegSwiftEngine package only
-make bench-engine          # M12: refresh synthetic perf baseline JSON
-make compare-engines       # Python vs Swift display MAE (informational)
-make build-app             # Swift Debug build (no sync required)
-make build-release         # Swift Release .app
-```
+## Keyboard shortcuts
 
-## Layout
+| Shortcut | Action |
+|----------|--------|
+| ⌘O | Open a folder or scans |
+| ⌘E | Export… |
+| Space | Toggle Fit / 100% zoom |
+| ⇧C | Crop tool |
+| ⇧S | Scratch tool |
+| Return | Apply the crop, or heal the scratch you traced |
+| Esc | Clear the scratch points you placed |
+| ⌘Z | Undo last heal (scratch tool) |
+| ⌃⌘I | Show or hide the inspector |
 
-```
-NegSwift/
-├── Vendor/NegPy/           # upstream color science (git submodule, pinned SHA)
-├── Packages/NegSwiftEngine/ # native Swift engine + negswift-engine-swift CLI
-├── App/                    # SwiftUI macOS app (Xcode)
-├── Engine/                 # thin Python daemon + CLI (imports negpy)
-├── Packaging/              # signing + notarization scripts
-└── docs/                   # protocol, performance, batch export, release, manual checklist
-```
+Pinch to zoom the preview, and scroll to pan when zoomed in.
 
-## Development
+## What NegSwift doesn't do
 
-**Requirements:** macOS 14+, Xcode, [uv](https://docs.astral.sh/uv/), Python 3.13. Clone with submodules. For Swift camera RAW: `brew install libraw` (stub builds with `NEGSWIFT_LIBRAW=0`).
+NegSwift focuses on getting a roll from scans to good-looking photos quickly. For scanner or camera capture, dodging and burning, paint-style healing, toning, soft proofing, contact sheets or export presets, use [NegPy](https://github.com/marcinz606/NegPy) desktop. It reads the same edit files.
+
+## Getting NegSwift
+
+NegSwift needs **macOS 26.5 or later**. For now it's built from source with Xcode:
 
 ```bash
 git clone --recurse-submodules https://github.com/gacevedo/NegSwift.git
 cd NegSwift
-make build-app   # Swift default; run from Xcode (⌘R) with scheme NegSwift
-make test        # needs make sync for engine pytest
+brew install libraw libomp   # for camera RAW files
+make build-app               # or open App/NegSwift.xcodeproj and press ⌘R
 ```
 
-If you already cloned without submodules:
+Building, testing and contributing are covered in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
-```bash
-git submodule update --init --recursive
-```
+## Credits and license
 
-**Swift backend (default):** scheme **NegSwift** — in-process engine, no Python venv for preview/export. Camera RAW needs `brew install libraw`.
+NegSwift is by Gabriel Acevedo and is free software under the [GPL-3.0](LICENSE).
 
-**Python oracle:** scheme **NegSwift-Python** or `make build-app-python` after `make sync`. Override the subprocess path with the `NEGSWIFT_ENGINE` env var. The standalone CLI `negswift-engine-swift serve --stdio` passes protocol tests via `make test-s7-stdio`.
+- Colour science comes from [NegPy](https://github.com/marcinz606/NegPy) by the NegPy contributors (GPL-3.0).
+- Camera RAW decoding uses [LibRaw](https://www.libraw.org/) (LGPL-2.1 or CDDL-1.0).
 
-NegPy contributors can point the Python engine at a sibling checkout via `Engine/pyproject.override.toml` (see [Engine/README.md](Engine/README.md)).
-
-Distribution builds, signing, and notarization: [docs/RELEASE.md](docs/RELEASE.md).
-
-## Documentation
-
-| Doc | Purpose |
-|-----|---------|
-| [PLAN.md](PLAN.md) | Roadmap and milestones (M0–M16 + S0–S14) |
-| [docs/ENGINE_SELECTION.md](docs/ENGINE_SELECTION.md) | Build-time Swift vs Python engine |
-| [AGENTS.md](AGENTS.md) | Agent and contributor conventions |
-| [docs/ENGINE_PROTOCOL.md](docs/ENGINE_PROTOCOL.md) | NDJSON IPC between app and engine |
-| [docs/BATCH_EXPORT.md](docs/BATCH_EXPORT.md) | Batch export design |
-| [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | M12 benchmarks and native-engine perf gates |
-| [docs/MANUAL_TEST_CHECKLIST.md](docs/MANUAL_TEST_CHECKLIST.md) | Per-milestone smoke tests |
-| [Vendor/NegPy/docs/PIPELINE.md](Vendor/NegPy/docs/PIPELINE.md) | Pipeline and color science (upstream) |
+See [NOTICE](NOTICE) for details.

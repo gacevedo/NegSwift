@@ -23,7 +23,7 @@ final class NegSwiftFunctionalUITests: NegSwiftUITestCase {
         try waitForEngineReady()
         try waitForImportComplete()
 
-        app.buttons[AccessibilityID.quickExport].click()
+        quickExportControl().click()
         try waitForExportFile(in: exportDir, extension: "jpg", timeout: 120)
     }
 

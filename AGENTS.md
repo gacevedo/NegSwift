@@ -280,6 +280,7 @@ Single-context: root `GLOSSARY.md` + `docs/adr/`, created lazily. See `docs/agen
 | Doc | Purpose |
 |-----|---------|
 | [PLAN.md](PLAN.md) | Full roadmap, milestones M0–M16 + native engine S0–S15 |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Build, test, engines and repo layout (developer-facing; README is user-facing) |
 | [docs/ENGINE_SELECTION.md](docs/ENGINE_SELECTION.md) | Build-time Swift vs Python engine (M16) |
 | [docs/BATCH_EXPORT.md](docs/BATCH_EXPORT.md) | M14 batch export design |
 | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | M12 benchmarks and baseline methodology (Phase 0) |

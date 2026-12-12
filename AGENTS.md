@@ -261,6 +261,20 @@ NegSwift engine should stay thin as upstream adds headless APIs.
 - About box (NegSwift menu → About NegSwift) and README credit Gabriel Acevedo, NegPy upstream, LibRaw (LGPL-2.1 / CDDL-1.0), and link to source.
 - Credit NegPy as upstream/oracle in NOTICE and About; shipped binaries use the native Swift engine.
 
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues on gacevedo/NegSwift (gh CLI). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five-role vocabulary (needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: root `GLOSSARY.md` + `docs/adr/`, created lazily. See `docs/agents/domain.md`.
+
 ## Related docs
 
 | Doc | Purpose |

@@ -15,6 +15,7 @@ final class MainWindowCommandBridge {
     var canToggleCropTool = false
     var canToggleScratchTool = false
     var canUndoLastHeal = false
+    var canResetAdjustments = false
 
     var openImport: (() -> Void)?
     var openExport: (() -> Void)?
@@ -22,6 +23,7 @@ final class MainWindowCommandBridge {
     var toggleCropTool: (() -> Void)?
     var toggleScratchTool: (() -> Void)?
     var undoLastHeal: (() -> Void)?
+    var resetAdjustments: (() -> Void)?
 
     func performOpenImport() {
         openImport?()
@@ -45,5 +47,9 @@ final class MainWindowCommandBridge {
 
     func performUndoLastHeal() {
         undoLastHeal?()
+    }
+
+    func performResetAdjustments() {
+        resetAdjustments?()
     }
 }

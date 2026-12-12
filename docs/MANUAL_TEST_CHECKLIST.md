@@ -292,7 +292,7 @@ See [PLAN.md](../PLAN.md) §7 M16 and [ENGINE_SELECTION.md](ENGINE_SELECTION.md)
 
 - [x] `make build-app` succeeds without `make sync` (Swift default)
 - [x] Settings has **no** Engine picker
-- [x] Engine sheet reports **Swift (native)** on default build
+- [x] Settings ▸ Engine (formerly the Engine sheet) reports **Swift (native)** on default build
 - [x] Import → preview → export works with no Python venv (default scheme **NegSwift**)
 - [x] `make build-release` produces `.app` without `Contents/Resources/engine/`
 - [x] ~~`make build-release-python`~~ — removed; use `make build-app-python` for dev oracle smoke
@@ -341,6 +341,21 @@ Tools, geometry, zoom and export move to the toolbar; tool options appear in the
 - [x] Human: Rotate Left / Right, Flip menu and zoom toggle act on the current frame
 - [x] Human: Tone and Color sections start expanded
 - [ ] Human: toolbar items fit at the default window width with sidebar and inspector open
+
+---
+
+## UI modernization — Phase 3 (polish)
+
+Empty state, error notices, Export sheet, Reset and Engine placement, zone sliders.
+
+- [x] Automated: Export sheet opens; preview error notice appears for a mixed drop (`NegSwiftUITests`)
+- [ ] Human: with nothing open, the canvas shows "No Scans Open" with Open Folder… / Open File…; while the engine starts it shows a spinner
+- [ ] Human: engine failure shows "Engine Unavailable" with a working Retry button
+- [ ] Human: error notices have a warning icon and a close button that dismisses them
+- [ ] Human: Export sheet — format, size, long edge, JPEG quality and destination work; switching JPEG/TIFF and Full size/Long edge does not hang or jump
+- [ ] Human: Reset Adjustments… (inspector footer and Edit menu) asks for confirmation; "Reset All N Modified Images" appears only when more than one frame is modified
+- [ ] Human: Settings has General and Engine tabs; Engine shows status and Restart Engine
+- [ ] Human: zone sliders are full-width rows under Print Density and ISO-R Grade
 
 ---
 

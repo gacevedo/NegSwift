@@ -10,8 +10,7 @@ struct ContentView: View {
     @Binding var showAbout: Bool
     @Bindable var commandBridge: MainWindowCommandBridge
     @State private var showExportSheet = false
-    @State private var showEngineSheet = false
-    @State private var showResetSheet = false
+    @State private var showResetDialog = false
     @State private var previewZoom = PreviewCanvasZoom.fit
     @State private var zoomToggleNonce = 0
 
@@ -39,8 +38,7 @@ struct ContentView: View {
                 .inspector(isPresented: $showInspector) {
                     InspectorView(
                         session: engineSession,
-                        onResetAdjustments: { showResetSheet = true },
-                        onShowEngine: { showEngineSheet = true }
+                        onResetAdjustments: { showResetDialog = true }
                     )
                     .inspectorColumnWidth(min: 280, ideal: 300, max: 420)
                 }
@@ -48,14 +46,27 @@ struct ContentView: View {
         .sheet(isPresented: $showExportSheet) {
             ExportSheetView(session: engineSession)
         }
-        .sheet(isPresented: $showEngineSheet) {
-            EngineSheetView(session: engineSession)
-        }
         .sheet(isPresented: $showAbout) {
             AboutView()
         }
-        .sheet(isPresented: $showResetSheet) {
-            ResetAdjustmentsSheet(session: engineSession)
+        .confirmationDialog(
+            "Reset adjustments?",
+            isPresented: $showResetDialog,
+            titleVisibility: .visible
+        ) {
+            Button("Reset This Image", role: .destructive) {
+                Task { await engineSession.resetFrameEdits(applyToAll: false) }
+            }
+            .accessibilityIdentifier("negSwift.resetConfirm")
+            if resetAllCount > 1 {
+                Button("Reset All \(resetAllCount) Modified Images", role: .destructive) {
+                    Task { await engineSession.resetFrameEdits(applyToAll: true) }
+                }
+                .accessibilityIdentifier("negSwift.resetApplyToAll")
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Returns to default settings and removes the saved .negpy sidecar. This cannot be undone.")
         }
         .navigationSplitViewStyle(.balanced)
         .onAppear {
@@ -78,9 +89,8 @@ struct ContentView: View {
         .onChange(of: engineSession.previewImage) { _, _ in syncCommandBridgeState() }
         .onChange(of: engineSession.exportSelectionCount) { _, _ in syncCommandBridgeState() }
         .onChange(of: showExportSheet) { _, _ in syncCommandBridgeState() }
-        .onChange(of: showEngineSheet) { _, _ in syncCommandBridgeState() }
         .onChange(of: showAbout) { _, _ in syncCommandBridgeState() }
-        .onChange(of: showResetSheet) { _, _ in syncCommandBridgeState() }
+        .onChange(of: showResetDialog) { _, _ in syncCommandBridgeState() }
         .overlay {
             if UITestSupport.isActive {
                 ZStack {
@@ -95,12 +105,9 @@ struct ContentView: View {
         FilmStripView(
             frames: engineSession.frames.map(FilmStripItem.init),
             selectedIDs: filmStripSelection,
-            canOpen: engineSession.engineReady,
             onSelectionChange: { ids in
                 Task { await engineSession.selectFrames(ids) }
-            },
-            onOpenFolder: { Task { await openFolder() } },
-            onOpenFile: { Task { await openFile() } }
+            }
         )
         .toolbar {
             ToolbarItem {
@@ -188,11 +195,14 @@ struct ContentView: View {
                 await engineSession.undoLastHeal()
             }
         }
+        commandBridge.resetAdjustments = {
+            showResetDialog = true
+        }
         syncCommandBridgeState()
     }
 
     private func syncCommandBridgeState() {
-        let modalOpen = showExportSheet || showEngineSheet || showAbout || showResetSheet
+        let modalOpen = showExportSheet || showAbout || showResetDialog
         commandBridge.canOpenImport = engineSession.engineReady
         commandBridge.canOpenExport = engineSession.engineReady
             && !engineSession.frames.isEmpty
@@ -209,6 +219,16 @@ struct ContentView: View {
         commandBridge.canUndoLastHeal = engineSession.isScratchToolActive
             && engineSession.currentEdit.hasHealStrokes
             && !modalOpen
+        commandBridge.canResetAdjustments = engineSession.engineReady
+            && engineSession.selectedFrameID != nil
+            && !engineSession.isExporting
+            && !modalOpen
+    }
+
+    /// Modified frames a reset-all would touch (offered only with more than one).
+    private var resetAllCount: Int {
+        guard engineSession.frames.count > 1 else { return 0 }
+        return engineSession.framePathsWithAdjustments().count
     }
 
     private func performOpenImport() async {
@@ -227,32 +247,8 @@ struct ContentView: View {
                     zoomToggleNonce: zoomToggleNonce,
                     image: image
                 )
-            } else if !engineSession.isPreviewStale {
-                VStack(spacing: 16) {
-                    Image(systemName: "photo.on.rectangle.angled")
-                        .font(.system(size: 48))
-                        .foregroundStyle(.secondary)
-                    Text("Open a folder, open a file, or drop files here")
-                        .foregroundStyle(.secondary)
-                    if !engineSession.engineReady {
-                        switch engineSession.state {
-                        case .starting:
-                            Text("Waiting for engine…")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        case let .failed(message):
-                            Text(message)
-                                .font(.caption)
-                                .foregroundStyle(.red)
-                                .multilineTextAlignment(.center)
-                                .padding(.horizontal)
-                        default:
-                            Text("Waiting for engine…")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
+            } else if !engineSession.isPreviewStale, engineSession.frames.isEmpty {
+                emptyState
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -274,19 +270,14 @@ struct ContentView: View {
             GlassEffectContainer(spacing: 8) {
                 VStack(spacing: 8) {
                     if let error = engineSession.exportError {
-                        Text(error)
-                            .font(.caption)
-                            .foregroundStyle(.red)
-                            .padding(8)
-                            .glassEffect(in: .rect(cornerRadius: 8))
+                        ErrorNotice(message: error, accessibilityID: "negSwift.exportError") {
+                            engineSession.clearExportError()
+                        }
                     }
                     if let error = engineSession.previewError {
-                        Text(error)
-                            .font(.caption)
-                            .foregroundStyle(.red)
-                            .padding(8)
-                            .glassEffect(in: .rect(cornerRadius: 8))
-                            .accessibilityIdentifier("negSwift.previewError")
+                        ErrorNotice(message: error, accessibilityID: "negSwift.previewError") {
+                            engineSession.clearPreviewError()
+                        }
                     }
                     if let hint = toolHint {
                         Text(hint)
@@ -300,6 +291,41 @@ struct ContentView: View {
                 }
             }
             .padding()
+        }
+    }
+
+    @ViewBuilder
+    private var emptyState: some View {
+        switch engineSession.state {
+        case let .failed(message):
+            ContentUnavailableView {
+                Label("Engine Unavailable", systemImage: "exclamationmark.triangle")
+            } description: {
+                Text(message)
+            } actions: {
+                Button("Retry") {
+                    Task { await engineSession.restart() }
+                }
+                .buttonStyle(.glassProminent)
+            }
+        case .ready:
+            ContentUnavailableView {
+                Label("No Scans Open", systemImage: "photo.on.rectangle.angled")
+            } description: {
+                Text("Open a folder of negative scans or a single file — or drop them here.")
+            } actions: {
+                HStack(spacing: 12) {
+                    Button("Open Folder…") { Task { await openFolder() } }
+                        .buttonStyle(.glassProminent)
+                        .accessibilityIdentifier("negSwift.openFolder")
+                    Button("Open File…") { Task { await openFile() } }
+                        .buttonStyle(.glass)
+                        .accessibilityIdentifier("negSwift.openFile")
+                }
+                .controlSize(.large)
+            }
+        case .idle, .starting, .previewUnavailable:
+            ProgressView("Starting engine…")
         }
     }
 

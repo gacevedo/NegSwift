@@ -9,7 +9,6 @@ import SwiftUI
 struct InspectorView: View {
     @Bindable var session: EngineSession
     var onResetAdjustments: () -> Void
-    var onShowEngine: () -> Void
 
     // New keys (not negSwift.sidebar.*) so sections collapsed in the old shared sidebar start expanded.
     @AppStorage("negSwift.inspector.tone") private var toneExpanded = true
@@ -43,13 +42,10 @@ struct InspectorView: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 12) {
+        HStack {
             Button("Reset Adjustments…", action: onResetAdjustments)
                 .disabled(!session.engineReady || session.selectedFrameID == nil || session.isExporting)
-
             Spacer(minLength: 0)
-
-            Button("Engine", action: onShowEngine)
         }
         .buttonStyle(.borderless)
         .controlSize(.small)
@@ -61,6 +57,6 @@ struct InspectorView: View {
 }
 
 #Preview {
-    InspectorView(session: .preview, onResetAdjustments: {}, onShowEngine: {})
+    InspectorView(session: .preview, onResetAdjustments: {})
         .frame(width: 300, height: 700)
 }

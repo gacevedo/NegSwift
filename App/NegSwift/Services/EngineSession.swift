@@ -177,6 +177,10 @@ final class EngineSession {
         exportError = nil
     }
 
+    func clearPreviewError() {
+        previewError = nil
+    }
+
     func noteExportError(_ message: String) {
         exportError = message
     }

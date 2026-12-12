@@ -977,7 +977,7 @@ Maps to Swift active compilation condition `NEGSWIFT_ENGINE_SWIFT` or `NEGSWIFT_
 
 **Automated:** `make test` · `make test-s7-stdio` · `xcodebuild -scheme NegSwift test`.
 
-**Manual:** Default build — import → preview → export with no venv; Engine sheet shows Swift; `make build-app-python` smoke for dev oracle.
+**Manual:** Default build — import → preview → export with no venv; Settings ▸ Engine (formerly the Engine sheet) shows Swift; `make build-app-python` smoke for dev oracle.
 
 ---
 

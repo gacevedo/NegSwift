@@ -26,7 +26,22 @@ struct ControlsPanelView: View {
                         defaultValue: EditControlDefaults.density,
                         format: "%.2f"
                     )
-                    zoneDensityRow
+                    zoneSliderRow(
+                        "Shadows Density",
+                        style: .density,
+                        value: shadowDensityBinding,
+                        range: EditControlRanges.shadowDensity,
+                        defaultValue: EditControlDefaults.shadowDensity,
+                        format: "%.2f"
+                    )
+                    zoneSliderRow(
+                        "Highlights Density",
+                        style: .density,
+                        value: highlightDensityBinding,
+                        range: EditControlRanges.highlightDensity,
+                        defaultValue: EditControlDefaults.highlightDensity,
+                        format: "%.2f"
+                    )
                     gradientSliderRow(
                         "ISO-R Grade",
                         style: .grade,
@@ -35,7 +50,22 @@ struct ControlsPanelView: View {
                         defaultValue: EditControlDefaults.grade,
                         format: "%.0f"
                     )
-                    splitGradeRow
+                    zoneSliderRow(
+                        "Shadows Grade",
+                        style: .grade,
+                        value: shadowGradeBinding,
+                        range: EditControlRanges.zoneGrade,
+                        defaultValue: EditControlDefaults.shadowGrade,
+                        format: "%.0f"
+                    )
+                    zoneSliderRow(
+                        "Highlights Grade",
+                        style: .grade,
+                        value: highlightGradeBinding,
+                        range: EditControlRanges.zoneGrade,
+                        defaultValue: EditControlDefaults.highlightGrade,
+                        format: "%.0f"
+                    )
                     gradientSliderRow(
                         "Chroma",
                         style: .chroma,
@@ -94,133 +124,24 @@ struct ControlsPanelView: View {
         }
     }
 
-    private var zoneDensityRow: some View {
-        pairedGradientSliderRow(
-            leftTitle: "Shadows\nDensity",
-            leftStyle: .density,
-            leftValue: shadowDensityBinding,
-            leftRange: EditControlRanges.shadowDensity,
-            leftDefault: EditControlDefaults.shadowDensity,
-            leftFormat: "%.2f",
-            rightTitle: "Highlights\nDensity",
-            rightStyle: .density,
-            rightValue: highlightDensityBinding,
-            rightRange: EditControlRanges.highlightDensity,
-            rightDefault: EditControlDefaults.highlightDensity,
-            rightFormat: "%.2f"
-        )
-    }
-
-    private var splitGradeRow: some View {
-        pairedGradientSliderRow(
-            leftTitle: "Shadows\nGrade",
-            leftStyle: .grade,
-            leftValue: shadowGradeBinding,
-            leftRange: EditControlRanges.zoneGrade,
-            leftDefault: EditControlDefaults.shadowGrade,
-            leftFormat: "%.0f",
-            rightTitle: "Highlights\nGrade",
-            rightStyle: .grade,
-            rightValue: highlightGradeBinding,
-            rightRange: EditControlRanges.zoneGrade,
-            rightDefault: EditControlDefaults.highlightGrade,
-            rightFormat: "%.0f"
-        )
-    }
-
-    private func pairedGradientSliderRow(
-        leftTitle: String,
-        leftStyle: SliderTrackStyle,
-        leftValue: Binding<Double>,
-        leftRange: ClosedRange<Double>,
-        leftDefault: Double,
-        leftFormat: String,
-        rightTitle: String,
-        rightStyle: SliderTrackStyle,
-        rightValue: Binding<Double>,
-        rightRange: ClosedRange<Double>,
-        rightDefault: Double,
-        rightFormat: String
-    ) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            compactGradientSlider(
-                title: leftTitle,
-                style: leftStyle,
-                value: leftValue,
-                range: leftRange,
-                defaultValue: leftDefault,
-                format: leftFormat
-            )
-            compactGradientSlider(
-                title: rightTitle,
-                style: rightStyle,
-                value: rightValue,
-                range: rightRange,
-                defaultValue: rightDefault,
-                format: rightFormat
-            )
-        }
-    }
-
-    private func compactGradientSlider(
-        title: String,
+    /// Zone control under its main slider — indented so it reads as a refinement.
+    private func zoneSliderRow(
+        _ title: String,
         style: SliderTrackStyle,
         value: Binding<Double>,
         range: ClosedRange<Double>,
         defaultValue: Double,
-        format: String,
-        valueScale: Double = 1
+        format: String
     ) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .top) {
-                Text(title)
-                    .font(.caption)
-                    .multilineTextAlignment(.leading)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 4)
-                compactValueLabel(
-                    format: format,
-                    range: range,
-                    valueScale: valueScale,
-                    value: value.wrappedValue * valueScale
-                )
-            }
-            GradientSlider(
-                value: value,
-                style: style,
-                range: range,
-                defaultValue: defaultValue
-            )
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    private func compactValueLabel(
-        format: String,
-        range: ClosedRange<Double>,
-        valueScale: Double,
-        value: Double
-    ) -> some View {
-        let placeholder = compactValuePlaceholder(format: format, range: range, valueScale: valueScale)
-        return ZStack(alignment: .trailing) {
-            Text(placeholder)
-                .font(.caption.monospacedDigit())
-                .hidden()
-            Text(String(format: format, value))
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private func compactValuePlaceholder(
-        format: String,
-        range: ClosedRange<Double>,
-        valueScale: Double
-    ) -> String {
-        [range.lowerBound, 0, range.upperBound]
-            .map { String(format: format, $0 * valueScale) }
-            .max(by: { $0.count < $1.count }) ?? "0"
+        gradientSliderRow(
+            title,
+            style: style,
+            value: value,
+            range: range,
+            defaultValue: defaultValue,
+            format: format
+        )
+        .padding(.leading, 12)
     }
 
     private func gradientSliderRow(

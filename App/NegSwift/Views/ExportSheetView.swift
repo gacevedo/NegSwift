@@ -23,62 +23,79 @@ struct ExportSheetView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(spacing: 0) {
             Text("Export")
-                .font(.title2)
+                .font(.title3.weight(.semibold))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20)
+                .padding(.top, 18)
 
-            if showsScopePicker {
-                scopePickerSection
-            }
-
-            Text(scopeSummary)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(3)
-
-            Picker("Format", selection: formatSelection) {
-                ForEach(ExportFileFormat.allCases) { format in
-                    Text(format.label).tag(format)
+            Form {
+                if showsScopePicker {
+                    Section {
+                        scopePickerSection
+                    }
                 }
-            }
-            .pickerStyle(.segmented)
 
-            sizeSection
+                // Rows below appear/disappear inside the fixed-height sheet. Resizing the sheet
+                // during NSSegmentedControl layout triggers AppKit layout recursion.
+                Section {
+                    Picker("Format", selection: formatSelection) {
+                        ForEach(ExportFileFormat.allCases) { format in
+                            Text(format.label).tag(format)
+                        }
+                    }
+                    .pickerStyle(.segmented)
 
-            // Fixed slot — inserting/removing this row during NSSegmentedControl layout
-            // triggers AppKit layout recursion when the sheet resizes.
-            jpegQualitySection
-                .opacity(settings.format == .jpeg ? 1 : 0)
-                .allowsHitTesting(settings.format == .jpeg)
-                .accessibilityHidden(settings.format != .jpeg)
-                .frame(height: Self.jpegQualitySectionHeight, alignment: .top)
-                .clipped()
+                    Picker("Size", selection: resolutionModeSelection) {
+                        Text("Full size").tag(ExportResolutionMode.original)
+                        Text("Long edge").tag(ExportResolutionMode.targetLongEdge)
+                    }
+                    .pickerStyle(.segmented)
 
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Destination")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Text(destinationLabel)
-                        .lineLimit(2)
-                        .font(.body)
-                }
-                Spacer()
-                Button("Choose…") {
-                    Task {
-                        if let url = await FolderPicker.chooseFolder(
-                            prompt: "Export To",
-                            recentKind: .exportFolder
-                        ) {
-                            destinationURL = url
+                    if settings.resolutionMode == .targetLongEdge {
+                        LabeledContent("Long edge") {
+                            longEdgeControls
+                        }
+                    }
+
+                    if settings.format == .jpeg {
+                        LabeledContent("Quality") {
+                            jpegQualityControl
                         }
                     }
                 }
+
+                Section {
+                    LabeledContent("Destination") {
+                        HStack(spacing: 8) {
+                            Text(destinationLabel)
+                                .lineLimit(1)
+                                .truncationMode(.head)
+                                .foregroundStyle(.secondary)
+                                .help(destinationURL?.path ?? "")
+                            Button("Choose…") {
+                                Task {
+                                    if let url = await FolderPicker.chooseFolder(
+                                        prompt: "Export To",
+                                        recentKind: .exportFolder
+                                    ) {
+                                        destinationURL = url
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } footer: {
+                    Text(scopeSummary)
+                        .lineLimit(3)
+                }
             }
+            .formStyle(.grouped)
 
             HStack {
                 Spacer()
-                Button("Close") {
+                Button("Cancel") {
                     dismiss()
                 }
                 .keyboardShortcut(.cancelAction)
@@ -89,9 +106,10 @@ struct ExportSheetView: View {
                 .disabled(!canExport)
                 .accessibilityIdentifier(scope == .all ? "negSwift.exportAllSheet" : "negSwift.exportSheet")
             }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 18)
         }
-        .padding(20)
-        .frame(width: 420, height: sheetHeight)
+        .frame(width: 460, height: sheetHeight)
         .onAppear {
             applyInitialScope()
             syncLongEdgeTextFromSettings()
@@ -116,17 +134,12 @@ struct ExportSheetView: View {
         }
     }
 
-    private static let jpegQualitySectionHeight: CGFloat = 52
-    private static let longEdgeControlsWidth: CGFloat = 132
-    private static let scopeSectionHeight: CGFloat = 44
-    private static let baseSheetHeight: CGFloat = 348
-
     private var showsScopePicker: Bool {
         session.frames.count > 1
     }
 
     private var sheetHeight: CGFloat {
-        Self.baseSheetHeight + (showsScopePicker ? Self.scopeSectionHeight : 0)
+        showsScopePicker ? 470 : 420
     }
 
     private var availableScopes: [ExportScope] {
@@ -254,24 +267,6 @@ struct ExportSheetView: View {
         )
     }
 
-    private var sizeSection: some View {
-        HStack(spacing: 8) {
-            Picker("Size", selection: resolutionModeSelection) {
-                Text("Full size").tag(ExportResolutionMode.original)
-                Text("Long edge").tag(ExportResolutionMode.targetLongEdge)
-            }
-            .pickerStyle(.segmented)
-            .layoutPriority(1)
-
-            longEdgeControls
-                .frame(width: settings.resolutionMode == .targetLongEdge ? Self.longEdgeControlsWidth : 0)
-                .clipped()
-                .opacity(settings.resolutionMode == .targetLongEdge ? 1 : 0)
-                .allowsHitTesting(settings.resolutionMode == .targetLongEdge)
-                .accessibilityHidden(settings.resolutionMode != .targetLongEdge)
-        }
-    }
-
     private var longEdgeControls: some View {
         HStack(spacing: 6) {
             TextField("", text: $longEdgeText)
@@ -324,16 +319,8 @@ struct ExportSheetView: View {
         longEdgeText = String(clamped)
     }
 
-    private var jpegQualitySection: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text("JPEG Quality")
-                    .font(.caption)
-                Spacer()
-                Text("\(settings.jpegQuality)")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
+    private var jpegQualityControl: some View {
+        HStack(spacing: 8) {
             Slider(
                 value: Binding(
                     get: { Double(settings.jpegQuality) },
@@ -342,6 +329,11 @@ struct ExportSheetView: View {
                 in: 60 ... 100,
                 step: 1
             )
+            .frame(width: 160)
+            Text("\(settings.jpegQuality)")
+                .font(.body.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(width: 30, alignment: .trailing)
         }
     }
 

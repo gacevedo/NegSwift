@@ -64,6 +64,14 @@ struct NegSwiftApp: App {
                 .disabled(!commandBridge.canOpenImport)
             }
 
+            CommandGroup(after: .pasteboard) {
+                Divider()
+                Button("Reset Adjustments…") {
+                    commandBridge.performResetAdjustments()
+                }
+                .disabled(!commandBridge.canResetAdjustments)
+            }
+
             CommandGroup(replacing: .saveItem) {
                 Button("Export…") {
                     commandBridge.performOpenExport()
@@ -99,7 +107,16 @@ struct NegSwiftApp: App {
             }
         }
         Settings {
-            PreferencesView(preferences: preferences, session: engineSession)
+            TabView {
+                Tab("General", systemImage: "gearshape") {
+                    PreferencesView(preferences: preferences, session: engineSession)
+                }
+                Tab("Engine", systemImage: "cpu") {
+                    EngineSettingsView(session: engineSession)
+                        .padding(20)
+                        .frame(width: 480)
+                }
+            }
         }
     }
 }

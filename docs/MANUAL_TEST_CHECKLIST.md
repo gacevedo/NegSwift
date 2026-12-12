@@ -299,18 +299,20 @@ See [PLAN.md](../PLAN.md) §7 M16 and [ENGINE_SELECTION.md](ENGINE_SELECTION.md)
 
 ---
 
-## M17 — Auto-orient (people)
+## M17 — Auto-orient (people and pets)
 
-NegSwift-only (NegPy has no equivalent). Faces decide the quarter turn; frames without people stay as scanned.
+NegSwift-only (NegPy has no equivalent). Face roll decides the quarter turn; human body pose decides when no face does (backs of heads, small figures); animal body pose decides for a recognized cat or dog lying or standing. Frames without people or pets stay as scanned.
 
-- [x] Automated: roll → turn mapping, vote and confidence gates (`AutoOrientTests`)
+- [x] Automated: roll → turn mapping, vote and confidence gates; pose score threshold and lead (`AutoOrientTests`)
+- [x] Automated: with every face painted out, body pose alone still turns `_DSF9238.RAF` upright (`bodyPoseTurnsAPortraitWithItsFaceHidden`)
+- [x] Automated: a lying dog (`pet.TIF`, positive) is turned upright from all four quarter turns; the animal recognizer fires on none of the 12 RAFs (`petIsTurnedUprightFromEveryQuarterTurn`, `NEGSWIFT_AUTO_ORIENT_PET`)
 - [x] Automated: on `_DSF9238.RAF` the answer follows the frame through all four quarter turns (`NEGSWIFT_AUTO_ORIENT_RAF`)
 - [x] Automated: live import turns the portrait upright and crops on the turned frame; off leaves it; a hand-rotated sidecar is not turned again (`EngineSessionSquareFirstLiveTests`)
-- [x] Automated: on 12 local camera-scan RAFs, every frame with faces is decided correctly (3 turned, 1 left upright); `open` costs about +36 ms per frame in a Debug build
+- [x] Automated: on 12 local camera-scan RAFs, every frame with people is decided correctly (4 turned, 1 left upright) and no frame without people is turned; with faces painted out, pose still decides 3 of 5 and gets none wrong; `open` costs about +67 ms per frame in a Debug build (face-free frames pay for the pose passes)
 - [ ] Human: sideways portrait with no sidecar opens upright and cropped; sidecar has `rotation` and `negswift_auto_orient_checked: true`
-- [ ] Human: Preferences → turn off **Turn people upright**; a new sideways portrait stays sideways
+- [ ] Human: Preferences → turn off **Turn people and pets upright**; a new sideways portrait stays sideways
 - [ ] Human: rotate a turned frame back by hand, quit and reopen — it stays where you put it
-- [x] Still wrong: frames without faces (buildings, streets, vehicles) are never turned; strip thumbnails show the scan as scanned until the frame is opened; Python oracle backend does not run the check
+- [x] Still wrong: frames without people or pets (buildings, streets, vehicles) are never turned; a sitting pet with no person is left alone; strip thumbnails show the scan as scanned until the frame is opened; Python oracle backend does not run the check
 
 ---
 

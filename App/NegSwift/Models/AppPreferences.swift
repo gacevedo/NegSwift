@@ -350,7 +350,7 @@ final class AppPreferences {
         }
     }
 
-    /// Turn people upright (face roll) on new scans, before auto crop.
+    /// Turn people and pets upright on new scans, before auto crop.
     var autoOrientEnabled: Bool {
         didSet {
             guard autoOrientEnabled != oldValue else { return }

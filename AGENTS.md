@@ -169,7 +169,7 @@ When adding a protocol method: update `ENGINE_PROTOCOL.md`, engine dispatcher, S
 
 ## Lite UI scope (v1)
 
-**In scope:** folder import, film strip, canvas preview, process mode, auto density/grade, density/grade/saturation, **zone tone (M15)** — shadows/highlights density and split grade, WB CMY, crop/rotation, **auto straighten (S15)** — Square First rotation only, no keystone, **auto-orient (M17)** — people upright by face roll, NegSwift-only, JPEG/TIFF export, **batch export (M14)** — all or multi-selected frames, sidecar persist, **scratch tool (M13)** — polyline along scratch/hair into `manual_heal_strokes`.
+**In scope:** folder import, film strip, canvas preview, process mode, auto density/grade, density/grade/saturation, **zone tone (M15)** — shadows/highlights density and split grade, WB CMY, crop/rotation, **auto straighten (S15)** — Square First rotation only, no keystone, **auto-orient (M17)** — people and pets upright (face roll, then human and animal body pose), NegSwift-only, JPEG/TIFF export, **batch export (M14)** — all or multi-selected frames, sidecar persist, **scratch tool (M13)** — polyline along scratch/hair into `manual_heal_strokes`.
 
 **Out of scope (defer to full NegPy):** scanner/camera, dodge/burn, heal brush (paint), transport-line scratch tracer, lab/toning/finish panels, history/work prints, metadata gear library, soft proof, contact sheets, export presets/templates.
 

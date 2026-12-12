@@ -2,9 +2,11 @@ import CoreGraphics
 import Foundation
 import Vision
 
-/// NegSwift-only (not in NegPy): the quarter turn that stands people upright, read off face roll.
-/// Runs on a quick positive of the open-time detection buffer, before auto crop, so the crop and
-/// Square First are found on the turned frame. Frames with no confident faces are left alone.
+/// NegSwift-only (not in NegPy): the quarter turn that stands people and pets upright. Face roll
+/// decides first; when no face settles it (backs of heads, small figures), human body pose does, then
+/// animal body pose when Vision recognizes a cat or dog. Runs on a quick
+/// positive of the open-time detection buffer, before auto crop, so the crop and Square First are
+/// found on the turned frame. Frames where neither settles it are left alone.
 public enum AutoOrient: Sendable {
     /// Long edge of the image Vision reads; faces stay findable and the check stays cheap.
     public static let workingEdge = 512
@@ -13,6 +15,14 @@ public enum AutoOrient: Sendable {
     static let rollTolerance = 30.0
     /// Share of the face weight the winning turn must hold.
     static let minAgreement = 2.0 / 3.0
+    /// Pose score (mean neck and shoulder confidence) the winning orientation must reach.
+    static let minPoseScore = 0.4
+    /// The winning orientation must score this many times the runner-up.
+    static let minPoseLead = 2.0
+    /// Recognizer confidence that lets the animal pose check run; most frames have no animal.
+    static let minAnimalConfidence: Float = 0.5
+    /// Vision orientations tried for pose, and the `rotation` that shows each one upright.
+    static let poseOrientations: [(CGImagePropertyOrientation, Int)] = [(.up, 0), (.right, 3), (.down, 2), (.left, 1)]
 
     /// NegSwift sidecar extras: the frame wants the check, and the check has run.
     public static let enabledKey = "negswift_auto_orient"
@@ -44,8 +54,105 @@ public enum AutoOrient: Sendable {
     /// `rotation` (quarter turns CCW, as `PrintConfig.rotation`) that makes the faces upright, or nil.
     public static func quarterTurns(_ linear: LinearRGBBuffer, processMode: FilmProcessMode?) -> Int? {
         guard let image = quickPositive(linear, invert: processMode != .transparency) else { return nil }
-        guard let faces = try? detectFaces(image) else { return nil }
-        return decide(faces)
+        return quarterTurns(image)
+    }
+
+    static func quarterTurns(_ image: CGImage) -> Int? {
+        if let faces = try? detectFaces(image), let turns = decide(faces) {
+            return turns
+        }
+        if let scores = try? poseScores(image), let turns = decidePose(scores) {
+            return turns
+        }
+        guard (try? hasAnimal(image)) == true, let scores = try? animalScores(image) else { return nil }
+        return decidePose(scores)
+    }
+
+    static func hasAnimal(_ image: CGImage) throws -> Bool {
+        let request = VNRecognizeAnimalsRequest()
+        try VNImageRequestHandler(cgImage: image, orientation: .up).perform([request])
+        return (request.results ?? []).contains { $0.confidence >= minAnimalConfidence }
+    }
+
+    /// Animal pose is found at most orientations, so a turn counts only where the body lies across the
+    /// frame (neck to tail closer to horizontal, in pixels) with the head end above the tail end.
+    /// A sitting animal, upright along that axis, scores nothing and leaves the frame alone.
+    static func animalScores(_ image: CGImage) throws -> [Double] {
+        try poseOrientations.map { orientation, _ in
+            let request = VNDetectAnimalBodyPoseRequest()
+            try VNImageRequestHandler(cgImage: image, orientation: orientation).perform([request])
+            let sideways = orientation == .right || orientation == .left
+            let size = CGSize(
+                width: sideways ? image.height : image.width,
+                height: sideways ? image.width : image.height
+            )
+            var best = 0.0
+            for body in request.results ?? [] {
+                guard let neck = try? body.recognizedPoint(.neck),
+                      let tail = try? body.recognizedPoint(.tailTop),
+                      let nose = try? body.recognizedPoint(.nose)
+                else { continue }
+                let eye = max(
+                    (try? body.recognizedPoint(.leftEye))?.confidence ?? 0,
+                    (try? body.recognizedPoint(.rightEye))?.confidence ?? 0
+                )
+                best = max(best, animalScore(
+                    neck: neck.location, neckConfidence: neck.confidence,
+                    tail: tail.location, tailConfidence: tail.confidence,
+                    noseConfidence: nose.confidence, eyeConfidence: eye,
+                    orientedSize: size
+                ))
+            }
+            return best
+        }
+    }
+
+    /// Head confidence when the animal lies across the frame head-up, else 0. Points are Vision's
+    /// normalized coordinates (origin bottom-left) in the oriented image of `orientedSize`.
+    public static func animalScore(
+        neck: CGPoint, neckConfidence: Float,
+        tail: CGPoint, tailConfidence: Float,
+        noseConfidence: Float, eyeConfidence: Float,
+        orientedSize: CGSize
+    ) -> Double {
+        guard neckConfidence > 0.2, tailConfidence > 0.2, noseConfidence > 0.3 else { return 0 }
+        let dx = Double((tail.x - neck.x) * orientedSize.width)
+        let dy = Double((tail.y - neck.y) * orientedSize.height)
+        guard abs(dx) > abs(dy), neck.y > tail.y else { return 0 }
+        return Double(noseConfidence + eyeConfidence) / 2
+    }
+
+    /// Clear winner among the four pose scores (ordered as ``poseOrientations``), as a `rotation`.
+    public static func decidePose(_ scores: [Double]) -> Int? {
+        guard scores.count == poseOrientations.count,
+              let best = scores.indices.max(by: { scores[$0] < scores[$1] })
+        else { return nil }
+        let runnerUp = scores.indices.filter { $0 != best }.map { scores[$0] }.max() ?? 0
+        guard scores[best] >= minPoseScore, scores[best] >= minPoseLead * runnerUp else { return nil }
+        return poseOrientations[best].1
+    }
+
+    /// The pose model only finds upright bodies, so each orientation is tried. A body counts where its
+    /// nose, when seen, sits above its neck: an upside-down figure read as upright does not score.
+    static func poseScores(_ image: CGImage) throws -> [Double] {
+        try poseOrientations.map { orientation, _ in
+            let request = VNDetectHumanBodyPoseRequest()
+            try VNImageRequestHandler(cgImage: image, orientation: orientation).perform([request])
+            var best = 0.0
+            for body in request.results ?? [] {
+                guard let neck = try? body.recognizedPoint(.neck),
+                      let left = try? body.recognizedPoint(.leftShoulder),
+                      let right = try? body.recognizedPoint(.rightShoulder)
+                else { continue }
+                if let nose = try? body.recognizedPoint(.nose), nose.confidence > 0.3, neck.confidence > 0.3,
+                   nose.location.y < neck.location.y
+                {
+                    continue
+                }
+                best = max(best, Double(neck.confidence + left.confidence + right.confidence) / 3)
+            }
+            return best
+        }
     }
 
     /// The turn most faces agree on. Roll +90° means the head points left, so a clockwise turn
@@ -132,6 +239,9 @@ public enum AutoOrient: Sendable {
         let blank = LinearRGBBuffer(width: 32, height: 32, pixels: [Float](repeating: 0.5, count: 32 * 32 * 3))
         if let image = quickPositive(blank, invert: false) {
             _ = try? detectFaces(image)
+            _ = try? poseScores(image)
+            _ = try? hasAnimal(image)
+            _ = try? animalScores(image)
         }
     }
 }

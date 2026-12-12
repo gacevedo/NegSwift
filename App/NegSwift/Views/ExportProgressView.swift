@@ -26,7 +26,7 @@ struct ExportProgressView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .glassEffect(in: .rect(cornerRadius: 10))
     }
 }
 

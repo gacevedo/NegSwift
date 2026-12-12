@@ -147,7 +147,7 @@ struct PreferencesView: View {
             if session.isRestartingEngine {
                 ProgressView("Restarting engine…")
                     .padding(16)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                    .glassEffect(in: .rect(cornerRadius: 10))
             }
         }
         .onChange(of: preferences.userDataLocation) { _, location in

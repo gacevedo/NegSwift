@@ -309,21 +309,23 @@ struct ContentView: View {
             }
         }
         .overlay(alignment: .bottom) {
-            VStack(spacing: 8) {
-                if let error = engineSession.exportError {
-                    Text(error)
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                        .padding(8)
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8))
-                }
-                if let error = engineSession.previewError {
-                    Text(error)
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                        .padding(8)
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8))
-                        .accessibilityIdentifier("negSwift.previewError")
+            GlassEffectContainer(spacing: 8) {
+                VStack(spacing: 8) {
+                    if let error = engineSession.exportError {
+                        Text(error)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                            .padding(8)
+                            .glassEffect(in: .rect(cornerRadius: 8))
+                    }
+                    if let error = engineSession.previewError {
+                        Text(error)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                            .padding(8)
+                            .glassEffect(in: .rect(cornerRadius: 8))
+                            .accessibilityIdentifier("negSwift.previewError")
+                    }
                 }
             }
             .padding()
@@ -339,7 +341,7 @@ struct ContentView: View {
                 .fixedSize()
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8))
+                .glassEffect(in: .rect(cornerRadius: 8))
                 .accessibilityIdentifier("negSwift.previewLoading")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

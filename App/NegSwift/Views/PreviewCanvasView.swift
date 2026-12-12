@@ -74,7 +74,7 @@ struct PreviewCanvasView: View {
                     ProgressView("Preparing crop view…")
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8))
+                        .glassEffect(in: .rect(cornerRadius: 8))
                 }
             }
         }
@@ -360,7 +360,7 @@ struct PreviewCanvasView: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 6))
+        .glassEffect(in: .rect(cornerRadius: 6))
         .padding(10)
     }
 

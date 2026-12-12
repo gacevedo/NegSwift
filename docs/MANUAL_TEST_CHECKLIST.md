@@ -299,6 +299,21 @@ See [PLAN.md](../PLAN.md) §7 M16 and [ENGINE_SELECTION.md](ENGINE_SELECTION.md)
 
 ---
 
+## M17 — Auto-orient (people)
+
+NegSwift-only (NegPy has no equivalent). Faces decide the quarter turn; frames without people stay as scanned.
+
+- [x] Automated: roll → turn mapping, vote and confidence gates (`AutoOrientTests`)
+- [x] Automated: on `_DSF9238.RAF` the answer follows the frame through all four quarter turns (`NEGSWIFT_AUTO_ORIENT_RAF`)
+- [x] Automated: live import turns the portrait upright and crops on the turned frame; off leaves it; a hand-rotated sidecar is not turned again (`EngineSessionSquareFirstLiveTests`)
+- [x] Automated: on 12 local camera-scan RAFs, every frame with faces is decided correctly (3 turned, 1 left upright); `open` costs about +36 ms per frame in a Debug build
+- [ ] Human: sideways portrait with no sidecar opens upright and cropped; sidecar has `rotation` and `negswift_auto_orient_checked: true`
+- [ ] Human: Preferences → turn off **Turn people upright**; a new sideways portrait stays sideways
+- [ ] Human: rotate a turned frame back by hand, quit and reopen — it stays where you put it
+- [x] Still wrong: frames without faces (buildings, streets, vehicles) are never turned; strip thumbnails show the scan as scanned until the frame is opened; Python oracle backend does not run the check
+
+---
+
 ## Native Swift engine (S0–S15)
 
 Swift is the default **app** backend (M16). Parity A/B uses `make compare-*` scripts or a **NegSwift-Python** build on the **same** named scan, then the checks below. Do not fail a vertical for items listed under **Still wrong** in the native-engine plan. Do not compare Swift-at-S4 to Python-at-app-defaults (autos + sharpen on) — that is S5+S8.

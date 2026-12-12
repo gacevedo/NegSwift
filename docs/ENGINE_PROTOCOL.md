@@ -95,9 +95,13 @@ Optional `config` — flat edit overrides used to decide whether armed auto-crop
   "suggested_crop_rect": [0.05, 0.04, 0.99, 0.98],
   "crop_detect_key": "...",
   "suggested_fine_rotation": -1.85,
-  "autocrop_squared": true
+  "autocrop_squared": true,
+  "suggested_rotation": 3,
+  "negswift_auto_orient_checked": true
 }
 ```
+
+`suggested_rotation` / `negswift_auto_orient_checked` (Swift backend, M17): set when the open config has `negswift_auto_orient: true`, `negswift_auto_orient_checked` unset, and no rotation, flip, crop or Fine Rotation of its own. `suggested_rotation` is quarter turns CCW (as `rotation`), `0` when no faces decided it. The suggested crop and Square First angle are found on the turned frame. The client stores the rotation and the checked flag; both NegSwift keys are sidecar extras that NegPy ignores.
 
 `suggested_fine_rotation` / `autocrop_squared` (Swift backend, S15): set when the open config has `autocrop_square` (Square First) on and no skew of its own. `autocrop_squared` means the fit ran for this arm; `suggested_fine_rotation` is present only when the film edges were trusted. The client freezes both with the rect.
 

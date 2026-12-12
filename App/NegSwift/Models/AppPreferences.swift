@@ -65,6 +65,7 @@ enum AppPreferencesStorage {
         static let autodetectProcessMode = "negSwift.preferences.autodetectProcessMode"
         static let autoCropEnabled = "negSwift.preferences.autoCropEnabled"
         static let autoStraightenEnabled = "negSwift.preferences.autoStraightenEnabled"
+        static let autoOrientEnabled = "negSwift.preferences.autoOrientEnabled"
         static let opticalDustRemovalEnabled = "negSwift.preferences.opticalDustRemovalEnabled"
         static let opticalDustThreshold = "negSwift.preferences.opticalDustThreshold"
         static let opticalDustSize = "negSwift.preferences.opticalDustSize"
@@ -196,6 +197,17 @@ enum AppPreferencesStorage {
 
     static func setAutoStraightenEnabled(_ value: Bool) {
         defaults.set(value, forKey: Key.autoStraightenEnabled)
+    }
+
+    static func autoOrientEnabled() -> Bool {
+        if defaults.object(forKey: Key.autoOrientEnabled) == nil {
+            return true
+        }
+        return defaults.bool(forKey: Key.autoOrientEnabled)
+    }
+
+    static func setAutoOrientEnabled(_ value: Bool) {
+        defaults.set(value, forKey: Key.autoOrientEnabled)
     }
 
     static func opticalDustRemovalEnabled() -> Bool {
@@ -338,6 +350,15 @@ final class AppPreferences {
         }
     }
 
+    /// Turn people upright (face roll) on new scans, before auto crop.
+    var autoOrientEnabled: Bool {
+        didSet {
+            guard autoOrientEnabled != oldValue else { return }
+            AppPreferencesStorage.setAutoOrientEnabled(autoOrientEnabled)
+            onPreviewSettingsChanged?()
+        }
+    }
+
     /// NegPy Square First on new scans: level the frame to its film edges before auto crop.
     var autoStraightenEnabled: Bool {
         didSet {
@@ -398,6 +419,7 @@ final class AppPreferences {
         autodetectProcessMode = AppPreferencesStorage.autodetectProcessMode()
         autoCropEnabled = AppPreferencesStorage.autoCropEnabled()
         autoStraightenEnabled = AppPreferencesStorage.autoStraightenEnabled()
+        autoOrientEnabled = AppPreferencesStorage.autoOrientEnabled()
         opticalDustRemovalEnabled = AppPreferencesStorage.opticalDustRemovalEnabled()
         opticalDustThreshold = AppPreferencesStorage.opticalDustThreshold()
         opticalDustSize = AppPreferencesStorage.opticalDustSize()

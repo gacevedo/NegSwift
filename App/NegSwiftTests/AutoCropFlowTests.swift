@@ -220,6 +220,18 @@ struct AutoCropSidecarTests {
         #expect(loaded.autocropSquared)
     }
 
+    @Test func autoOrientFlagsSurviveTheSidecar() async throws {
+        var edit = FrameEditState()
+        edit.rotation = 3
+        edit.autoOrient = true
+        edit.autoOrientChecked = true
+        let (loaded, raw) = try await roundTrip(edit)
+        #expect(raw["negswift_auto_orient_checked"] as? Bool == true)
+        #expect(loaded.autoOrient && loaded.autoOrientChecked)
+        #expect(loaded.rotation == 3)
+        #expect(!loaded.needsAutoOrientCheck)
+    }
+
     @Test func manualCropOverAnAutoSidecarIsManual() async throws {
         var auto = FrameEditState()
         auto.manualCropRect = NormalizedRect(x1: 0.1, y1: 0.1, x2: 0.9, y2: 0.9)

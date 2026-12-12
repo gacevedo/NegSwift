@@ -2,7 +2,11 @@ import Foundation
 
 /// NegSwift metering prefs that NegPy does not model (`Engine/negswift_engine/metering.py`).
 public enum MeteringRemap: Sendable {
-    public static let sidecarKeys: Set<String> = ["auto_density_uses_crop"]
+    public static let sidecarKeys: Set<String> = [
+        "auto_density_uses_crop",
+        AutoOrient.enabledKey,
+        AutoOrient.checkedKey,
+    ]
     public static let fullFrameAnalysisRect = NormalizedCropRect(x1: 0, y1: 0, x2: 1, y2: 1)
 
     public static func asRect(_ value: Any?) -> NormalizedCropRect? {

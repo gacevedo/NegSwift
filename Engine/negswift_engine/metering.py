@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-NEGSWIFT_SIDECAR_KEYS: frozenset[str] = frozenset({"auto_density_uses_crop"})
+NEGSWIFT_SIDECAR_KEYS: frozenset[str] = frozenset(
+    {"auto_density_uses_crop", "negswift_auto_orient", "negswift_auto_orient_checked"}
+)
 FULL_FRAME_ANALYSIS_RECT: tuple[float, float, float, float] = (0.0, 0.0, 1.0, 1.0)
 
 

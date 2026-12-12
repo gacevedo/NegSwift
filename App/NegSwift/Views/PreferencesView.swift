@@ -35,6 +35,10 @@ struct PreferencesView: View {
                     .toggleStyle(.switch)
                     .disabled(!preferences.autoCropEnabled)
                     .accessibilityIdentifier("negSwift.prefs.autoStraightenEnabled")
+
+                Toggle("Turn people upright", isOn: $preferences.autoOrientEnabled)
+                    .toggleStyle(.switch)
+                    .accessibilityIdentifier("negSwift.prefs.autoOrientEnabled")
             } header: {
                 Text("Rendering")
             } footer: {
@@ -42,7 +46,9 @@ struct PreferencesView: View {
                     "Lower preview quality renders faster. GPU falls back to CPU when unavailable. "
                         + "Auto-detect runs only on scans without a saved .negpy sidecar. "
                         + "Auto crop trims scanner bed borders on new scans; turn off to keep the full frame. "
-                        + "Straighten turns a tilted frame level with its film edges before it is cropped."
+                        + "Straighten turns a tilted frame level with its film edges before it is cropped. "
+                        + "Turn people upright rotates a sideways or upside-down photo of people a quarter turn; "
+                        + "photos without faces stay as scanned."
                 )
             }
 

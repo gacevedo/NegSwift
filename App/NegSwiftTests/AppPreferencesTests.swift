@@ -49,6 +49,14 @@ struct AppPreferencesTests {
         #expect(AppPreferencesStorage.autoStraightenEnabled() == false)
     }
 
+    @Test func autoOrientDefaultsToOnWhenUnset() {
+        let suite = "NegSwiftTests.autoOrient.\(UUID().uuidString)"
+        setenv("NEGSWIFT_UI_TEST_DEFAULTS_SUITE", suite, 1)
+        defer { unsetenv("NEGSWIFT_UI_TEST_DEFAULTS_SUITE") }
+
+        #expect(AppPreferencesStorage.autoOrientEnabled() == true)
+    }
+
     /// Unit tests set preferences freely; none of it may reach the user's saved defaults.
     @Test func unitTestHostNeverWritesStandardDefaults() {
         #expect(AppPreferencesStorage.defaults !== UserDefaults.standard)

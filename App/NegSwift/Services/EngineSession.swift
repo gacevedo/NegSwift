@@ -444,6 +444,7 @@ final class EngineSession {
             if var edit = frameEdits[path] {
                 edit.autoCropEnabled = preferences.autoCropEnabled
                 edit.autocropSquare = preferences.autoStraightenEnabled
+                edit.autoOrient = preferences.autoOrientEnabled
                 applyOpticalDustPreferences(to: &edit)
                 frameEdits[path] = edit
             }
@@ -865,6 +866,7 @@ final class EngineSession {
     }
 
     private func applySuggestedCrop(from result: OpenResult, for path: String) {
+        applySuggestedOrientation(from: result, for: path)
         guard let parts = result.suggestedCropRect, parts.count == 4 else { return }
         guard let edit = frameEdits[path] else { return }
         guard edit.manualCropRect == nil, edit.autoCropEnabled else { return }
@@ -881,6 +883,24 @@ final class EngineSession {
             ),
             squared: result.autocropSquared == true && Self.squaresOnArm(edit)
         )
+        previewMemo.invalidate(path: path)
+    }
+
+    /// Auto-orient result from `open`. The suggested crop was found on the turned frame, so the turn
+    /// lands first. A frame framed by hand while `open` ran keeps its own geometry.
+    private func applySuggestedOrientation(from result: OpenResult, for path: String) {
+        guard result.autoOrientChecked == true, var edit = frameEdits[path], edit.needsAutoOrientCheck else { return }
+        edit.autoOrientChecked = true
+        if let turns = result.suggestedRotation, turns != 0 {
+            edit.rotation = turns
+        }
+        frameEdits[path] = edit
+        dirtyPaths.insert(path)
+        if var baseline = cropPreviewBaseline {
+            baseline.rotation = edit.rotation
+            baseline.autoOrientChecked = true
+            cropPreviewBaseline = baseline
+        }
         previewMemo.invalidate(path: path)
     }
 
@@ -972,6 +992,7 @@ final class EngineSession {
         var edit = FrameEditState()
         edit.autoCropEnabled = preferences.autoCropEnabled
         edit.autocropSquare = preferences.autoStraightenEnabled
+        edit.autoOrient = preferences.autoOrientEnabled
         applyOpticalDustPreferences(to: &edit)
         return edit
     }
@@ -1019,6 +1040,12 @@ final class EngineSession {
             }
             if frameEdits[path]?.autocropSquared == false, frameEdits[path]?.autocropSquare != straighten {
                 frameEdits[path]?.autocropSquare = straighten
+                changed = true
+            }
+            if frameEdits[path]?.autoOrientChecked == false,
+               frameEdits[path]?.autoOrient != preferences.autoOrientEnabled
+            {
+                frameEdits[path]?.autoOrient = preferences.autoOrientEnabled
                 changed = true
             }
         }
@@ -1190,6 +1217,10 @@ final class EngineSession {
             try await backend.start()
             let info = try await backend.info()
             state = .ready(info)
+            if preferences.autoOrientEnabled {
+                // Vision loads its face model on first use; do that before the first frame opens.
+                Task.detached(priority: .utility) { AutoOrient.prewarm() }
+            }
         } catch {
             state = .failed(error.localizedDescription)
         }
@@ -1611,7 +1642,9 @@ final class EngineSession {
             currentPath = path
             previewError = nil
         }
-        await warmOpenAsset(for: frame, skipSplash: diskCacheReady)
+        // A pending orientation check must run in `open`, before the first render.
+        let orientPending = frameEdits[path]?.needsAutoOrientCheck == true
+        await warmOpenAsset(for: frame, skipSplash: diskCacheReady && !orientPending)
         scheduleLoadMissingThumbnails()
         prefetchRasterNeighbors(around: id, generation: neighborPrefetchGeneration)
 
@@ -1656,6 +1689,9 @@ final class EngineSession {
             }
             if !loaded.hasSidecar || flat["autocrop_square"] == nil {
                 edit.autocropSquare = preferences.autoStraightenEnabled
+            }
+            if !loaded.hasSidecar || flat["negswift_auto_orient"] == nil {
+                edit.autoOrient = preferences.autoOrientEnabled
             }
             if flat["dust_remove"] == nil {
                 applyOpticalDustPreferences(to: &edit)

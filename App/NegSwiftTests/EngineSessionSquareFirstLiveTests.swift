@@ -67,10 +67,78 @@ struct EngineSessionSquareFirstLiveTests {
         await session.stop()
     }
 
+    /// Sideways portrait RAF (`NEGSWIFT_AUTO_ORIENT_RAF`, e.g. `_DSF9238.RAF`), copied to a temp folder.
+    @Test(.enabled(if: RawDecode.isAvailable && Self.localPortrait() != nil))
+    @MainActor func sidewaysPortraitImportIsTurnedUpright() async throws {
+        let (scan, folder) = try Self.copyPortrait()
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let session = Self.makeSession(straighten: true, orient: true)
+        await session.start()
+        await session.importFile(at: scan)
+        try await Self.waitForSquared(session)
+
+        let edit = session.currentEdit
+        #expect(edit.autoOrientChecked)
+        #expect(edit.rotation == 3)
+        #expect(edit.manualCropRect != nil)
+        #expect(edit.cropFromAuto)
+        #expect(edit.cropDetectKey.hasPrefix("3|"))
+        #expect(session.previewPixelSize.map { $0.height > $0.width } == true)
+        await session.stop()
+    }
+
+    @Test(.enabled(if: RawDecode.isAvailable && Self.localPortrait() != nil))
+    @MainActor func autoOrientOffLeavesPortraitSideways() async throws {
+        let (scan, folder) = try Self.copyPortrait()
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let session = Self.makeSession(straighten: true, orient: false)
+        await session.start()
+        await session.importFile(at: scan)
+        try await Self.waitForSquared(session)
+
+        #expect(session.currentEdit.rotation == 0)
+        #expect(!session.currentEdit.autoOrientChecked)
+        await session.stop()
+    }
+
+    @Test(.enabled(if: RawDecode.isAvailable && Self.localPortrait() != nil))
+    @MainActor func handRotatedSidecarIsNotTurnedAgain() async throws {
+        let (scan, folder) = try Self.copyPortrait()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var mine = FrameEditState()
+        mine.rotation = 1
+        mine.autoOrient = true
+        _ = try await NativeEngineBackend().saveConfig(path: scan.path, config: mine)
+
+        let session = Self.makeSession(straighten: true, orient: true)
+        await session.start()
+        await session.importFile(at: scan)
+
+        #expect(session.currentEdit.rotation == 1)
+        await session.stop()
+    }
+
+    private static func localPortrait() -> URL? {
+        guard let path = ProcessInfo.processInfo.environment["NEGSWIFT_AUTO_ORIENT_RAF"], !path.isEmpty else { return nil }
+        let url = URL(fileURLWithPath: path)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    private static func copyPortrait() throws -> (URL, URL) {
+        let source = try #require(localPortrait())
+        let folder = try tempFolder()
+        let scan = folder.appendingPathComponent(source.lastPathComponent)
+        try FileManager.default.copyItem(at: source, to: scan)
+        return (scan, folder)
+    }
+
     @MainActor
-    private static func makeSession(straighten: Bool) -> EngineSession {
+    private static func makeSession(straighten: Bool, orient: Bool = true) -> EngineSession {
         let preferences = AppPreferences()
         preferences.autoCropEnabled = true
+        preferences.autoOrientEnabled = orient
         preferences.autoStraightenEnabled = straighten
         preferences.autodetectProcessMode = false
         preferences.preferGPU = false

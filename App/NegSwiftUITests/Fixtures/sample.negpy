@@ -416,6 +416,40 @@
       6,
       0,
       0
+    ],
+    [
+      [
+        [
+          0.3404255211353302,
+          0.48387095332145691
+        ],
+        [
+          0.59574466943740845,
+          0.48387095332145691
+        ],
+        [
+          0.46808511018753052,
+          0.48387095332145691
+        ]
+      ],
+      6,
+      0,
+      0
+    ],
+    [
+      [
+        [
+          0.3404255211353302,
+          0.48387095332145691
+        ],
+        [
+          0.59574466943740845,
+          0.48387095332145691
+        ]
+      ],
+      6,
+      0,
+      0
     ]
   ],
   "max_aperture" : null,
@@ -425,6 +459,8 @@
   "midtone_gamma_trim_blue" : 0,
   "midtone_gamma_trim_green" : 0,
   "midtone_gamma_trim_red" : 0,
+  "negswift_auto_orient" : true,
+  "negswift_auto_orient_checked" : false,
   "output_mode" : "absolute",
   "output_subfolder" : "",
   "overwrite" : false,

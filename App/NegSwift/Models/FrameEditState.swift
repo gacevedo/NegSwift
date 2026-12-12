@@ -74,12 +74,22 @@ struct FrameEditState: Equatable, Codable, Sendable {
     var autocropSquare: Bool = true
     /// NegPy ``autocrop_squared`` — Square First has run for this arm.
     var autocropSquared: Bool = false
+    /// NegSwift ``negswift_auto_orient`` — turn people upright (face roll) the first time the scan opens.
+    var autoOrient: Bool = true
+    /// NegSwift ``negswift_auto_orient_checked`` — the check has run; it never runs again on this frame.
+    var autoOrientChecked: Bool = false
     /// NegPy ``manual_heal_strokes`` — scratch/hair polylines in source-normalized space.
     var manualHealStrokes: [HealStroke] = []
     /// NegPy ``manual_dust_size`` — heal brush diameter at HEAL_SIZE_REF scale.
     var manualDustSize: Int = EditControlDefaults.manualDustSize
 
     var hasCrop: Bool { manualCropRect != nil }
+
+    /// Auto-orient only turns a frame nobody has framed yet: no rotation, flip, crop or Fine Rotation.
+    var needsAutoOrientCheck: Bool {
+        autoOrient && !autoOrientChecked && rotation == 0 && !flipHorizontal && !flipVertical
+            && manualCropRect == nil && fineRotation == 0
+    }
     var hasHealStrokes: Bool { !manualHealStrokes.isEmpty }
 
     enum CodingKeys: String, CodingKey {
@@ -113,6 +123,8 @@ struct FrameEditState: Equatable, Codable, Sendable {
         case cropDetectKey = "crop_detect_key"
         case autocropSquare = "autocrop_square"
         case autocropSquared = "autocrop_squared"
+        case autoOrient = "negswift_auto_orient"
+        case autoOrientChecked = "negswift_auto_orient_checked"
         case manualHealStrokes = "manual_heal_strokes"
         case manualDustSize = "manual_dust_size"
     }
@@ -149,6 +161,8 @@ struct FrameEditState: Equatable, Codable, Sendable {
         cropDetectKey: String = "",
         autocropSquare: Bool = true,
         autocropSquared: Bool = false,
+        autoOrient: Bool = true,
+        autoOrientChecked: Bool = false,
         manualHealStrokes: [HealStroke] = [],
         manualDustSize: Int = EditControlDefaults.manualDustSize
     ) {
@@ -181,6 +195,8 @@ struct FrameEditState: Equatable, Codable, Sendable {
         self.cropDetectKey = cropDetectKey
         self.autocropSquare = autocropSquare
         self.autocropSquared = autocropSquared
+        self.autoOrient = autoOrient
+        self.autoOrientChecked = autoOrientChecked
         self.manualHealStrokes = manualHealStrokes
         self.manualDustSize = manualDustSize
     }
@@ -217,6 +233,8 @@ struct FrameEditState: Equatable, Codable, Sendable {
         cropDetectKey = try container.decodeIfPresent(String.self, forKey: .cropDetectKey) ?? ""
         autocropSquare = try container.decodeIfPresent(Bool.self, forKey: .autocropSquare) ?? false
         autocropSquared = try container.decodeIfPresent(Bool.self, forKey: .autocropSquared) ?? false
+        autoOrient = try container.decodeIfPresent(Bool.self, forKey: .autoOrient) ?? false
+        autoOrientChecked = try container.decodeIfPresent(Bool.self, forKey: .autoOrientChecked) ?? false
         if let parts = try container.decodeIfPresent([Double].self, forKey: .cropRect), parts.count == 4 {
             manualCropRect = NormalizedRect(x1: parts[0], y1: parts[1], x2: parts[2], y2: parts[3])
         } else if let parts = try container.decodeIfPresent([Double].self, forKey: .manualCropRect), parts.count == 4 {
@@ -274,6 +292,8 @@ struct FrameEditState: Equatable, Codable, Sendable {
         try container.encode(autocropRatio, forKey: .autocropRatio)
         try container.encode(autocropSquare, forKey: .autocropSquare)
         try container.encode(autocropSquared, forKey: .autocropSquared)
+        try container.encode(autoOrient, forKey: .autoOrient)
+        try container.encode(autoOrientChecked, forKey: .autoOrientChecked)
         // Every save states the whole crop: the sidecar save merges onto the stored file and keeps
         // keys left out. `auto_crop_enabled` migrates onto `crop_from_auto`, so it is written only
         // when there is no rect, where the two mean the same thing.
@@ -347,6 +367,8 @@ struct FrameEditState: Equatable, Codable, Sendable {
             cropDetectKey: cropDetectKey,
             autocropSquare: bool(config["autocrop_square"], default: false),
             autocropSquared: bool(config["autocrop_squared"], default: false),
+            autoOrient: bool(config["negswift_auto_orient"], default: false),
+            autoOrientChecked: bool(config["negswift_auto_orient_checked"], default: false),
             manualHealStrokes: HealStroke.fromFlatValue(config["manual_heal_strokes"]),
             manualDustSize: int(config["manual_dust_size"], default: EditControlDefaults.manualDustSize)
         )

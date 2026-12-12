@@ -133,14 +133,22 @@ public struct ProtocolServer: Sendable {
         }
         let base = try SidecarStore.baseFlat(forScanPath: path)
         let flat = ConfigJSON.merge(base, overrides)
-        let printConfig = PrintConfig.s8Pin.merging(flat)
-        if Autocrop.isArmed(printConfig), printConfig.cropRect == nil {
+        var printConfig = PrintConfig.s8Pin.merging(flat)
+        let orient = AutoOrient.needsCheck(flat, config: printConfig)
+        let armed = Autocrop.isArmed(printConfig) && printConfig.cropRect == nil
+        if armed || orient {
             let preview = try NativePipeline().decode(
                 path: path,
                 maxLongEdge: Autocrop.detectResolution,
                 analysisOversample: true
             )
-            if let resolved = Autocrop.resolveArmed(preview, config: printConfig).resolved {
+            if orient {
+                let mode = WorkspaceFlatConfig.processMode(from: flat)
+                printConfig.rotation = AutoOrient.quarterTurns(preview, processMode: mode) ?? 0
+                result["suggested_rotation"] = printConfig.rotation
+                result[AutoOrient.checkedKey] = true
+            }
+            if armed, let resolved = Autocrop.resolveArmed(preview, config: printConfig).resolved {
                 result["suggested_crop_rect"] = resolved.arrayValue
                 result["crop_detect_key"] = resolved.key
                 if let angle = resolved.fineRotation {

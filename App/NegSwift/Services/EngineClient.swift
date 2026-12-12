@@ -278,6 +278,9 @@ struct OpenResult: Codable, Sendable {
     let cropDetectKey: String?
     var suggestedFineRotation: Double? = nil
     var autocropSquared: Bool? = nil
+    /// Auto-orient quarter turns (CCW, as `rotation`); 0 when no faces decided it.
+    var suggestedRotation: Int? = nil
+    var autoOrientChecked: Bool? = nil
 
     enum CodingKeys: String, CodingKey {
         case path
@@ -292,6 +295,8 @@ struct OpenResult: Codable, Sendable {
         case cropDetectKey = "crop_detect_key"
         case suggestedFineRotation = "suggested_fine_rotation"
         case autocropSquared = "autocrop_squared"
+        case suggestedRotation = "suggested_rotation"
+        case autoOrientChecked = "negswift_auto_orient_checked"
     }
 }
 

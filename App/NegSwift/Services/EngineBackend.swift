@@ -246,27 +246,40 @@ actor NativeEngineBackend: EngineBackend {
         var cropDetectKey: String?
         var suggestedFineRotation: Double?
         var autocropSquared: Bool?
+        var suggestedRotation: Int?
         // includeSplash: false stays a cheap probe (dimensions). Neighbor linear
         // prefetch is prefetchLinear — selected-frame work does not wait on it.
         // Splash is an embedded JPEG (or TIFF preview page); it does not decode linear.
         // Armed crop reuses the S13d linear LRU (same oversampled sample as detect/print).
         let splash = includeSplash ? NativePipeline().splashJPEG(path: path) : nil
         if includeSplash {
-            let printConfig = Self.printInputs(from: config).printConfig
-            if Autocrop.isArmed(printConfig), printConfig.cropRect == nil {
+            let inputs = Self.printInputs(from: config)
+            let printConfig = inputs.printConfig
+            let armed = Autocrop.isArmed(printConfig) && printConfig.cropRect == nil
+            let orient = config?.needsAutoOrientCheck == true
+            if armed || orient {
                 do {
                     let generation = workGeneration
-                    let resolved = try await Self.performSelected(path: path) {
+                    let processMode = inputs.processMode
+                    let (turns, resolved) = try await Self.performSelected(path: path) {
                         let preview = try NativePipeline().decode(
                             path: path,
                             maxLongEdge: Autocrop.detectResolution,
                             analysisOversample: true
                         )
-                        return Autocrop.resolveArmed(preview, config: printConfig).resolved
+                        // Orientation first: auto crop and Square First are found on the turned frame.
+                        var turned = printConfig
+                        let turns: Int? = orient
+                            ? (AutoOrient.quarterTurns(preview, processMode: processMode) ?? 0)
+                            : nil
+                        if let turns { turned.rotation = turns }
+                        let resolved = armed ? Autocrop.resolveArmed(preview, config: turned).resolved : nil
+                        return (turns, resolved)
                     }
                     guard generation == workGeneration else {
                         throw CancellationError()
                     }
+                    suggestedRotation = turns
                     if let resolved {
                         suggestedCropRect = resolved.arrayValue
                         cropDetectKey = resolved.key
@@ -290,7 +303,9 @@ actor NativeEngineBackend: EngineBackend {
             suggestedCropRect: suggestedCropRect,
             cropDetectKey: cropDetectKey,
             suggestedFineRotation: suggestedFineRotation,
-            autocropSquared: autocropSquared
+            autocropSquared: autocropSquared,
+            suggestedRotation: suggestedRotation,
+            autoOrientChecked: suggestedRotation == nil ? nil : true
         )
     }
 

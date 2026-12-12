@@ -4,7 +4,7 @@
 
 NegSwift is a simple, fast app for converting scanned colour and black-and-white negatives. Open a folder of scans, let NegSwift crop, straighten and expose each frame, fine-tune what you need, and export. It's built on the colour science of [NegPy](https://github.com/marcinz606/NegPy) and keeps your edits compatible with it.
 
-<!-- Screenshot: replace with a capture of the current window (film strip · canvas · inspector). -->
+<img width="1524" alt="NegSwift main window" src="docs/images/screenshot.jpg" />
 
 ## Features
 

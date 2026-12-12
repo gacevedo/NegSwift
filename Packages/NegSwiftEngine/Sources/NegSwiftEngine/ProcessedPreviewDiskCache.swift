@@ -161,6 +161,8 @@ final class ProcessedPreviewDiskCache: @unchecked Sendable {
             config.cropDetectKey = resolved.cropDetectKey
             config.cropFromAuto = resolved.cropFromAuto
         }
+        config.fineRotation = resolved.fineRotation
+        config.autocropSquared = resolved.autocropSquared
         return normalizedDiskCacheConfig(config)
     }
 

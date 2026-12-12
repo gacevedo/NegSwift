@@ -39,6 +39,21 @@ struct AppPreferencesTests {
         #expect(AppPreferencesStorage.autoCropEnabled() == true)
     }
 
+    @Test func autoStraightenDefaultsToOnWhenUnset() {
+        let suite = "NegSwiftTests.autoStraighten.\(UUID().uuidString)"
+        setenv("NEGSWIFT_UI_TEST_DEFAULTS_SUITE", suite, 1)
+        defer { unsetenv("NEGSWIFT_UI_TEST_DEFAULTS_SUITE") }
+
+        #expect(AppPreferencesStorage.autoStraightenEnabled() == true)
+        AppPreferencesStorage.setAutoStraightenEnabled(false)
+        #expect(AppPreferencesStorage.autoStraightenEnabled() == false)
+    }
+
+    /// Unit tests set preferences freely; none of it may reach the user's saved defaults.
+    @Test func unitTestHostNeverWritesStandardDefaults() {
+        #expect(AppPreferencesStorage.defaults !== UserDefaults.standard)
+    }
+
     @Test func opticalDustRemovalDefaultsToOffWhenUnset() {
         let suite = "NegSwiftTests.opticalDust.\(UUID().uuidString)"
         setenv("NEGSWIFT_UI_TEST_DEFAULTS_SUITE", suite, 1)

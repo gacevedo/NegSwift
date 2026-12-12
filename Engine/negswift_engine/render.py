@@ -261,6 +261,11 @@ def _slim_preview_metrics(
             slim["autocrop_resolved_rect"] = [float(v) for v in rect]
         if key is not None and "autocrop_resolved_key" not in slim:
             slim["autocrop_resolved_key"] = key
+        skew = getattr(resolved, "skew", None)
+        if skew is not None:
+            slim["autocrop_resolved_fine_rotation"] = float(skew[0])
+        if getattr(resolved, "squared", False):
+            slim["autocrop_squared"] = True
     if crop_preview_full:
         detected = _detected_crop_rect(metrics, frame_width, frame_height)
         if detected is not None:

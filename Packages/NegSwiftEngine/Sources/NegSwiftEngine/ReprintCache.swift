@@ -99,6 +99,8 @@ final class ReprintCache: @unchecked Sendable {
             config.autocropRatio,
             config.autocropMode,
             "\(config.autocropRebateTrim)",
+            config.autocropSquare ? "1" : "0",
+            config.autocropSquared ? "1" : "0",
             "\(config.convergeV)",
             "\(config.convergeH)",
             "\(config.castRemovalStrength)",

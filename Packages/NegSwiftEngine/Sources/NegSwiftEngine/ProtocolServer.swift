@@ -140,9 +140,15 @@ public struct ProtocolServer: Sendable {
                 maxLongEdge: Autocrop.detectResolution,
                 analysisOversample: true
             )
-            if let rect = Autocrop.resolveRect(preview, config: printConfig) {
-                result["suggested_crop_rect"] = rect.arrayValue
-                result["crop_detect_key"] = Autocrop.detectionKey(printConfig)
+            if let resolved = Autocrop.resolveArmed(preview, config: printConfig).resolved {
+                result["suggested_crop_rect"] = resolved.arrayValue
+                result["crop_detect_key"] = resolved.key
+                if let angle = resolved.fineRotation {
+                    result["suggested_fine_rotation"] = Double(angle)
+                }
+                if resolved.squared {
+                    result["autocrop_squared"] = true
+                }
             }
         }
         return result
@@ -335,6 +341,12 @@ public struct ProtocolServer: Sendable {
             if let resolved = printed.resolvedAutocrop {
                 metrics["autocrop_resolved_rect"] = resolved.arrayValue
                 metrics["autocrop_resolved_key"] = resolved.key
+                if let angle = resolved.fineRotation {
+                    metrics["autocrop_resolved_fine_rotation"] = Double(angle)
+                }
+                if resolved.squared {
+                    metrics["autocrop_squared"] = true
+                }
             }
             if cropPreviewFull, let crop = printed.cropRect {
                 metrics["detected_crop_rect"] = crop.arrayValue

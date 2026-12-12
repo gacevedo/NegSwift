@@ -244,6 +244,8 @@ actor NativeEngineBackend: EngineBackend {
         let dims = NativePipeline().probeSource(at: path) ?? (1, 1)
         var suggestedCropRect: [Double]?
         var cropDetectKey: String?
+        var suggestedFineRotation: Double?
+        var autocropSquared: Bool?
         // includeSplash: false stays a cheap probe (dimensions). Neighbor linear
         // prefetch is prefetchLinear — selected-frame work does not wait on it.
         // Splash is an embedded JPEG (or TIFF preview page); it does not decode linear.
@@ -260,14 +262,16 @@ actor NativeEngineBackend: EngineBackend {
                             maxLongEdge: Autocrop.detectResolution,
                             analysisOversample: true
                         )
-                        return Autocrop.resolveRect(preview, config: printConfig)
+                        return Autocrop.resolveArmed(preview, config: printConfig).resolved
                     }
                     guard generation == workGeneration else {
                         throw CancellationError()
                     }
-                    if let rect = resolved {
-                        suggestedCropRect = rect.arrayValue
-                        cropDetectKey = Autocrop.detectionKey(printConfig)
+                    if let resolved {
+                        suggestedCropRect = resolved.arrayValue
+                        cropDetectKey = resolved.key
+                        suggestedFineRotation = resolved.fineRotation.map(Double.init)
+                        autocropSquared = resolved.squared ? true : nil
                     }
                 } catch let error as LinearDecodeError {
                     throw Self.mapDecode(error)
@@ -284,7 +288,9 @@ actor NativeEngineBackend: EngineBackend {
             splashHeight: splash?.height,
             splashJPEGBase64: splash.map { $0.jpeg.base64EncodedString() },
             suggestedCropRect: suggestedCropRect,
-            cropDetectKey: cropDetectKey
+            cropDetectKey: cropDetectKey,
+            suggestedFineRotation: suggestedFineRotation,
+            autocropSquared: autocropSquared
         )
     }
 
@@ -307,6 +313,12 @@ actor NativeEngineBackend: EngineBackend {
         var printConfig = mapped.printConfig
         // Crop-tool preview stays full-bleed; stored crop still remaps to analysis_rect.
         printConfig.applyPixelCrop = !cropPreviewFull
+        if cropPreviewFull {
+            // Drags in the crop tool keep the stored rect; the settled render on close re-detects.
+            printConfig.cropDetectKey = ""
+            // The crop-tool seed stores no angle, so it must not be found on a squared frame.
+            printConfig.autocropSquare = false
+        }
         let result: RenderResult
         do {
             if stripThumbnail {
@@ -551,6 +563,10 @@ actor NativeEngineBackend: EngineBackend {
         printConfig.autoDensityUsesCrop = config.autoDensityUsesCrop
         printConfig.cropFromAuto = config.cropFromAuto
         printConfig.autoCropEnabled = config.autoCropEnabled
+        // A frozen auto rect re-detects when geometry no longer matches its key; empty reads as manual.
+        printConfig.cropDetectKey = config.cropFromAuto ? config.cropDetectKey : ""
+        printConfig.autocropSquare = config.autocropSquare
+        printConfig.autocropSquared = config.autocropSquared
         printConfig.rotation = config.rotation
         printConfig.flipHorizontal = config.flipHorizontal
         printConfig.flipVertical = config.flipVertical
@@ -625,7 +641,9 @@ actor NativeEngineBackend: EngineBackend {
             metrics = RenderMetrics(
                 detectedCropRect: detailed.cropRect?.arrayValue,
                 autocropResolvedRect: detailed.resolvedAutocrop?.arrayValue,
-                autocropResolvedKey: detailed.resolvedAutocrop?.key
+                autocropResolvedKey: detailed.resolvedAutocrop?.key,
+                autocropResolvedFineRotation: detailed.resolvedAutocrop?.fineRotation.map(Double.init),
+                autocropSquared: detailed.resolvedAutocrop?.squared == true ? true : nil
             )
         }
         _ = previewFormat

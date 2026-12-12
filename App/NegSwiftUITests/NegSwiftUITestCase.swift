@@ -22,13 +22,9 @@ class NegSwiftUITestCase: XCTestCase {
     }
 
     func configureLaunchEnvironment() {
-        let defaultsSuite = "uitest.\(UUID().uuidString)"
-        app.launchEnvironment["NEGSWIFT_UI_TEST_DEFAULTS_SUITE"] = defaultsSuite
-        storeUITestDefaults(in: defaultsSuite)
-    }
-
-    private func storeUITestDefaults(in suite: String) {
-        UserDefaults(suiteName: suite)?.set(true, forKey: "negSwift.sidebar.scratch")
+        app.launchEnvironment["NEGSWIFT_UI_TEST_DEFAULTS_SUITE"] = "uitest.\(UUID().uuidString)"
+        // The runner cannot seed the app's defaults; the argument domain reaches it on every read.
+        app.launchArguments = ["-negSwift.sidebar.scratch", "YES"]
     }
 
     func relaunch(

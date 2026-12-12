@@ -29,6 +29,7 @@ struct NegSwiftApp: App {
                 commandBridge: commandBridge
             )
                 .frame(minWidth: 900, minHeight: 600)
+                .defaultAppStorage(AppPreferencesStorage.defaults)
                 .onAppear {
                     AppMetadata.syncApplicationIcon()
                 }

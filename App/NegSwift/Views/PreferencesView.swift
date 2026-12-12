@@ -30,13 +30,19 @@ struct PreferencesView: View {
                 Toggle("Auto crop film borders", isOn: $preferences.autoCropEnabled)
                     .toggleStyle(.switch)
                     .accessibilityIdentifier("negSwift.prefs.autoCropEnabled")
+
+                Toggle("Straighten to film edges", isOn: $preferences.autoStraightenEnabled)
+                    .toggleStyle(.switch)
+                    .disabled(!preferences.autoCropEnabled)
+                    .accessibilityIdentifier("negSwift.prefs.autoStraightenEnabled")
             } header: {
                 Text("Rendering")
             } footer: {
                 Text(
                     "Lower preview quality renders faster. GPU falls back to CPU when unavailable. "
                         + "Auto-detect runs only on scans without a saved .negpy sidecar. "
-                        + "Auto crop trims scanner bed borders on new scans; turn off to keep the full frame."
+                        + "Auto crop trims scanner bed borders on new scans; turn off to keep the full frame. "
+                        + "Straighten turns a tilted frame level with its film edges before it is cropped."
                 )
             }
 

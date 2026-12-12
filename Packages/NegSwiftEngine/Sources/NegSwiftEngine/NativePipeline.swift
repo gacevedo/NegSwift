@@ -318,6 +318,8 @@ public struct NativePipeline: Sendable {
                 reprint.cropFromAuto = cached.armed.config.cropFromAuto
                 reprint.autoCropEnabled = cached.armed.config.autoCropEnabled
             }
+            reprint.fineRotation = cached.armed.config.fineRotation
+            reprint.autocropSquared = cached.armed.config.autocropSquared
             armed = AutocropArmedResult(config: reprint, resolved: cached.armed.resolved)
             oriented = cached.oriented
             mode = cached.processMode

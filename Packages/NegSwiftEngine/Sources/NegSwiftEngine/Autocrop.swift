@@ -272,65 +272,9 @@ public enum Autocrop: Sendable {
         return !(thr.y1 == 0 && thr.x1 == 0 && thr.y2 == image.height && thr.x2 == image.width)
     }
 
-    /// Polarity-aware content box. Bright bed + dark frame, or dark holder + bright film.
+    /// NegPy `detect_film_bounds_with_confidence`: the consensus outer film box (`FilmBoundsDetect`).
     static func detectFilmBounds(_ image: LinearRGBBuffer, lum precomputed: [Float]? = nil) -> PixelROI? {
-        let w = image.width
-        let h = image.height
-        if h < 2 || w < 2 { return nil }
-        let lum = precomputed ?? detectionLuma(image)
-        let lo = percentile(lum, 2)
-        let hi = percentile(lum, 98)
-        guard hi - lo >= 0.04 else { return nil }
-
-        let ring = outerRingValues(lum, width: w, height: h)
-        guard !ring.isEmpty else { return nil }
-        let ringMed = median(ring)
-        let cy1 = Int((0.2 * Double(h)).rounded())
-        let cy2 = max(cy1 + 1, Int((0.8 * Double(h)).rounded()))
-        let cx1 = Int((0.2 * Double(w)).rounded())
-        let cx2 = max(cx1 + 1, Int((0.8 * Double(w)).rounded()))
-        var center: [Float] = []
-        center.reserveCapacity((cy2 - cy1) * (cx2 - cx1))
-        for y in cy1..<min(cy2, h) {
-            for x in cx1..<min(cx2, w) {
-                center.append(lum[y * w + x])
-            }
-        }
-        let centerMed = median(center)
-        let gate = max(0.025, 0.05 * (hi - lo))
-        let darkContent: Bool
-        if ringMed - centerMed > gate {
-            darkContent = true
-        } else if centerMed - ringMed > gate {
-            darkContent = false
-        } else {
-            return nil
-        }
-
-        let mid = (ringMed + centerMed) * 0.5
-        var minY = h
-        var maxY = -1
-        var minX = w
-        var maxX = -1
-        var count = 0
-        for y in 0..<h {
-            for x in 0..<w {
-                let v = lum[y * w + x]
-                let isContent = darkContent ? v < mid : v > mid
-                if isContent {
-                    count += 1
-                    minY = min(minY, y)
-                    maxY = max(maxY, y)
-                    minX = min(minX, x)
-                    maxX = max(maxX, x)
-                }
-            }
-        }
-        guard count > 0, maxY >= minY, maxX >= minX else { return nil }
-        let roi = PixelROI(y1: minY, y2: maxY + 1, x1: minX, x2: maxX + 1)
-        guard filmBoxCoversEnough(width: w, height: h, roi: roi) else { return nil }
-        guard filmSurroundIsPlausible(lum: lum, width: w, height: h, roi: roi) else { return nil }
-        return roi
+        FilmBoundsDetect.detect(image, lum: precomputed ?? detectionLuma(image))
     }
 
     static func thresholdAutocropCoords(_ image: LinearRGBBuffer) -> PixelROI {
@@ -1063,27 +1007,32 @@ public enum Autocrop: Sendable {
     }
 
     static func filmSurroundIsPlausible(lum: [Float], width: Int, height: Int, roi: PixelROI) -> Bool {
+        let y1 = min(max(roi.y1, 0), height), y2 = max(min(max(roi.y2, 0), height), y1)
+        let x1 = min(max(roi.x1, 0), width), x2 = max(min(max(roi.x2, 0), width), x1)
         var outside: [Float] = []
-        outside.reserveCapacity(max(width * height - roi.width * roi.height, 0))
-        for y in 0..<height {
-            for x in 0..<width {
-                if y < roi.y1 || y >= roi.y2 || x < roi.x1 || x >= roi.x2 {
-                    outside.append(lum[y * width + x])
+        var box: [Float] = []
+        outside.reserveCapacity(max(width * height - (y2 - y1) * (x2 - x1), 0))
+        box.reserveCapacity((y2 - y1) * (x2 - x1))
+        lum.withUnsafeBufferPointer { l in
+            for y in 0..<height {
+                let row = y * width
+                if y >= y1 && y < y2 && x2 > x1 {
+                    outside.append(contentsOf: l[row..<(row + x1)])
+                    box.append(contentsOf: l[(row + x1)..<(row + x2)])
+                    outside.append(contentsOf: l[(row + x2)..<(row + width)])
+                } else {
+                    outside.append(contentsOf: l[row..<(row + width)])
                 }
             }
         }
         if outside.count < Int(0.005 * Double(lum.count)) { return true }
-        let outMed = median(outside)
-        let outHigh = percentile(outside, 90)
-        var box: [Float] = []
-        for y in roi.y1..<roi.y2 {
-            for x in roi.x1..<roi.x2 {
-                box.append(lum[y * width + x])
-            }
-        }
+        let out = percentiles(outside, [50, 90])
+        let outMed = out[0], outHigh = out[1]
         let boxMed = median(box)
         let bedLike = outMed >= 0.85 && outHigh >= 0.98
-        let holderLike = outMed <= 0.30 && outMed <= boxMed - 0.15
+        // A holder mask reads near black, so a dark picture inside it needs a smaller gap.
+        let holderLike = (outMed <= 0.30 && outMed <= boxMed - 0.15)
+            || (outMed <= FilmBoundsDetect.opaqueHolderLuma && boxMed >= FilmBoundsDetect.darkPictureLuma)
         return bedLike || holderLike
     }
 
@@ -1178,6 +1127,25 @@ public enum Autocrop: Sendable {
             return (a, b)
         }
         return a * (1 - t) + b * t
+    }
+
+    /// Several linear percentiles from one working copy.
+    static func percentiles(_ values: [Float], _ qs: [Double]) -> [Float] {
+        if values.isEmpty { return qs.map { _ in 0 } }
+        if values.count == 1 { return qs.map { _ in values[0] } }
+        var work = values
+        return work.withUnsafeMutableBufferPointer { buf in
+            qs.map { q in
+                let idx = min(max(q, 0), 100) / 100 * Double(buf.count - 1)
+                let lo = Int(idx)
+                let t = Float(idx - Double(lo))
+                let a = select(buf, lo)
+                guard lo + 1 < buf.count else { return a }
+                var b = buf[lo + 1]
+                for i in (lo + 2)..<buf.count where buf[i] < b { b = buf[i] }
+                return a * (1 - t) + b * t
+            }
+        }
     }
 
     /// Quickselect: places the k-th smallest at `k`, smaller values left of it, larger or equal right.

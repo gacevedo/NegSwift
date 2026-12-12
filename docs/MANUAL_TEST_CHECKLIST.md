@@ -449,6 +449,7 @@ Pinned S8 config (both backends): S5 pin plus Lab defaults (`saturation=1`, `sha
 - [x] Second render with no edit does **not** change the rect (`make test-s11-stdio`)
 - [x] Preview and export share the same crop
 - [x] Human: holder scan auto-crops; sidecar freeze; preview and export share the same rect
+- [x] Automated: the film box is NegPy's consensus detector (`FilmBoundsDetect`, port of `negpy_core` `detect.rs`); it matches NegPy's box on 12 local camera-scan RAFs and `sample.tif` (`FilmBoundsDetectTests`, `AutocropTests`)
 - [ ] Human: Swift backend, `_DSF8434.RAF` (or another camera-scan RAW with no clipping bed) auto-crops in the same class as Python
 - [x] Rotate 90°, flip, or Fine Rotation on a frozen auto crop re-detects once under the new key and re-freezes it; crop-tool drags keep the stored rect (`AutoCropBackendFlowTests`, `AutoCropSessionFlowTests`)
 - [x] A frozen auto crop saves as `crop_from_auto: true` (no `auto_crop_enabled`, which migrates over it); a manual crop saves `crop_from_auto: false`; Reset Crop writes `crop_rect: null` (`AutoCropSidecarTests`)
@@ -516,9 +517,10 @@ S13a–m (slider reprints + one decode + Accelerate + splash/thumbs + progressiv
 - [ ] Human: tilted holder scan with no sidecar opens level and cropped; sidecar has `autocrop_square`, `autocrop_squared`, `fine_rotation`
 - [ ] Human: Preferences → turn off **Straighten to film edges**; a new tilted scan stays tilted and still crops
 - [ ] Human: the same scan in desktop NegPy shows the same Fine Rotation (Tilt/Swing stay 0)
-- [x] Automated: on 12 local camera-scan RAFs, 11 match NegPy's trust decision and land within 0.08° (`compare_s15_skew.py --scan …`, report only); `_DSF8434` stays unrotated (NegPy -0.79°) because the lite film box differs
+- [x] Automated: on 12 local camera-scan RAFs, all 12 match NegPy's trust decision and land within 0.06° (`compare_s15_skew.py --scan …`, report only)
+- [x] Automated: a holder whose far edge leaks a thin line of light stays out of the squared crop (`FilmBoundsDetectTests`; `_DSF9229.RAF` locally)
 - [x] Automated: live session on the native backend freezes the squared angle on import, TIFF and RAF (`EngineSessionSquareFirstLiveTests`; RAF via `NEGSWIFT_S14_RAF`)
-- [x] Still wrong: keystone (Tilt/Swing) fit, LSD start angles, NegPy consensus film-box detector, profile-line fallback for frames with no film box, cheap strip thumbs before the first freeze
+- [x] Still wrong: keystone (Tilt/Swing) fit, LSD start angles, profile-line fallback for frames with no film box, cheap strip thumbs before the first freeze
 
 ---
 

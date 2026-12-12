@@ -199,16 +199,9 @@ public enum FrameSkew: Sendable {
         return lines
     }
 
-    /// The outer film box. NegPy's consensus detector finds boxes the lite detector misses, so a miss
-    /// falls back to the threshold box autocrop uses (trimmed of opaque holder), when that box is real.
+    /// NegPy `_frame_lines`' film box: the consensus outer film box, or nil.
     static func filmBox(lum: [Float], image: LinearRGBBuffer) -> PixelROI? {
-        if let found = Autocrop.detectFilmBounds(image, lum: lum) { return found }
-        let w = image.width
-        let h = image.height
-        let threshold = Autocrop.thresholdAutocropCoords(image)
-        let trimmed = Autocrop.trimOpaqueBorder(lum: lum, width: w, height: h, roi: threshold)
-        if trimmed == PixelROI(y1: 0, y2: h, x1: 0, x2: w) { return nil }
-        return Autocrop.filmBoxCoversEnough(width: w, height: h, roi: trimmed) ? trimmed : nil
+        Autocrop.detectFilmBounds(image, lum: lum)
     }
 
     static func offBorder(_ lo: Int, _ hi: Int, extent: Int) -> Bool {

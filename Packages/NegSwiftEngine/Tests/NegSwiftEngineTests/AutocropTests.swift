@@ -102,15 +102,14 @@ struct AutocropTests {
         #expect(printed.height > 400)
     }
 
-    /// Camera-scan RAF: no clipping bed, so film-bounds + 0.96 threshold are a no-op.
-    /// Python still crops via the edge walk (`measure_film_edges`). Skip if the local
-    /// file is missing.
+    /// Camera-scan RAF with no clipping bed: the consensus detector finds the dark-holder film box,
+    /// as NegPy 0.70 does. Skip if the local file is missing.
     @Test func fujiRAFCameraScanMatchesPythonAutocrop() throws {
         let path = "/Users/gacevedo/Downloads/sample-raw-scans/_DSF8434.RAF"
         try #require(FileManager.default.fileExists(atPath: path))
         let buffer = try NativePipeline().decode(path: path, maxLongEdge: Int(Autocrop.previewRenderSize))
         let rect = Autocrop.resolveRect(buffer, config: armedConfig())
-        #expect(!Autocrop.hasDetectableFrame(buffer))
+        #expect(Autocrop.hasDetectableFrame(buffer))
         #expect(rect != nil)
         guard let rect else { return }
         // Python `resolve_autocrop_rect` on PreviewManager linear at 1600 long edge.

@@ -74,7 +74,7 @@ def main() -> None:
         "--scan",
         action="append",
         default=[],
-        help="Real scan to compare as well (repeatable). Reported, not gated: lite's film box differs from NegPy's.",
+        help="Real scan to compare as well (repeatable). Reported, not gated: RAW decodes differ between engines.",
     )
     args = parser.parse_args()
 

@@ -80,15 +80,16 @@ struct SplashThumbTests {
     }
 
     @Test func cheapThumbCropsLightboxOnSmallBuffer() throws {
-        let url = try writeLightboxTIFF(width: 160, height: 120)
+        // NegPy's film-bounds kernels are fixed-size, so a frame much below this finds no film box.
+        let url = try writeLightboxTIFF(width: 320, height: 240)
         defer { try? FileManager.default.removeItem(at: url) }
         NativePipeline.resetWorkingSets()
         let thumb = try EmbeddedPreview.cheapThumb(
             path: url.path,
-            longEdgePx: 160,
+            longEdgePx: 320,
             processMode: .colorNegative
         )
-        #expect(thumb.width * thumb.height < 160 * 120 * 3 / 4)
+        #expect(thumb.width * thumb.height < 320 * 240 * 3 / 4)
         #expect(PipelineStats.snapshot().print == 0)
         #expect(PipelineStats.snapshot().decode == 0)
     }

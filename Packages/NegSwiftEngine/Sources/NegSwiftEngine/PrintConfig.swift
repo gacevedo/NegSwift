@@ -53,6 +53,10 @@ public struct PrintConfig: Sendable, Equatable {
     public var autocropRebateTrim: Float
     /// Extra inset in preview pixels, re-applied every render (not in the detect key).
     public var autocropOffset: Int
+    /// NegPy Square First: a newly armed auto crop fits Fine Rotation to the film edges first.
+    public var autocropSquare: Bool = false
+    /// This arm's squaring has run, found an angle or not.
+    public var autocropSquared: Bool = false
     /// Desktop keystone. Unused in lite; still part of the detect key.
     public var convergeV: Float
     public var convergeH: Float
@@ -257,6 +261,8 @@ public struct PrintConfig: Sendable, Equatable {
         }
         if let v = Self.floatValue(overrides["autocrop_rebate_trim"]) { copy.autocropRebateTrim = v }
         if let v = Self.intValue(overrides["autocrop_offset"]) { copy.autocropOffset = v }
+        if let v = Self.boolValue(overrides["autocrop_square"]) { copy.autocropSquare = v }
+        if let v = Self.boolValue(overrides["autocrop_squared"]) { copy.autocropSquared = v }
         if let v = Self.floatValue(overrides["converge_v"]) { copy.convergeV = v }
         if let v = Self.floatValue(overrides["converge_h"]) { copy.convergeH = v }
         if let v = Self.intValue(overrides["rotation"]) { copy.rotation = v }

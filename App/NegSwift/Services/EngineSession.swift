@@ -443,6 +443,7 @@ final class EngineSession {
             }
             if var edit = frameEdits[path] {
                 edit.autoCropEnabled = preferences.autoCropEnabled
+                edit.autocropSquare = preferences.autoStraightenEnabled
                 applyOpticalDustPreferences(to: &edit)
                 frameEdits[path] = edit
             }
@@ -756,6 +757,7 @@ final class EngineSession {
             edit.cropFromAuto = false
             edit.cropDetectKey = ""
             edit.autoCropEnabled = preferences.autoCropEnabled
+            edit.autocropSquared = false
             if isCropToolActive, let size = previewPixelSize {
                 edit.manualCropRect = NormalizedRect.centered(
                     ratioLabel: edit.autocropRatio,
@@ -830,10 +832,19 @@ final class EngineSession {
         for path: String,
         imageAspect: Double,
         fromAuto: Bool = true,
-        detectKey: String = ""
+        detectKey: String = "",
+        replacingAutoCrop: Bool = false,
+        squaredFineRotation: Double? = nil,
+        squared: Bool = false
     ) {
         var edit = frameEdits[path] ?? defaultEditState()
-        guard edit.manualCropRect == nil else { return }
+        guard edit.manualCropRect == nil || (replacingAutoCrop && edit.cropFromAuto) else { return }
+        if let squaredFineRotation {
+            edit.fineRotation = squaredFineRotation
+        }
+        if squared {
+            edit.autocropSquared = true
+        }
         edit.manualCropRect = rect
         edit.autocropRatio = rect.closestFilmAspectRatioLabel(imageAspect: imageAspect)
         edit.cropFromAuto = fromAuto
@@ -847,6 +858,8 @@ final class EngineSession {
             baseline.cropFromAuto = fromAuto
             baseline.cropDetectKey = detectKey
             baseline.autoCropEnabled = false
+            baseline.fineRotation = edit.fineRotation
+            baseline.autocropSquared = edit.autocropSquared
             cropPreviewBaseline = baseline
         }
     }
@@ -855,35 +868,87 @@ final class EngineSession {
         guard let parts = result.suggestedCropRect, parts.count == 4 else { return }
         guard let edit = frameEdits[path] else { return }
         guard edit.manualCropRect == nil, edit.autoCropEnabled else { return }
-        let longEdge = max(result.splashHeight ?? result.height, result.splashWidth ?? result.width, 1)
-        let shortEdge = min(result.splashHeight ?? result.height, result.splashWidth ?? result.width, 1)
-        let imageAspect = Double(longEdge) / Double(shortEdge)
         applyDetectedCropRect(
             NormalizedRect(x1: parts[0], y1: parts[1], x2: parts[2], y2: parts[3]),
             for: path,
-            imageAspect: imageAspect,
+            imageAspect: Self.orientedAspect(width: result.width, height: result.height, rotation: edit.rotation),
             fromAuto: true,
-            detectKey: result.cropDetectKey ?? ""
+            detectKey: result.cropDetectKey ?? "",
+            squaredFineRotation: Self.squaredFineRotationToFreeze(
+                edit: edit,
+                fineRotation: result.suggestedFineRotation,
+                squared: result.autocropSquared == true
+            ),
+            squared: result.autocropSquared == true && Self.squaresOnArm(edit)
         )
         previewMemo.invalidate(path: path)
     }
 
+    /// Store the rect a render detected (NegPy `_freeze_resolved_auto_crop`). Covers the first
+    /// detect and a re-detect after a geometry edit on a frozen auto crop. A result rendered
+    /// under other geometry than the current edit is dropped; the queued render re-detects.
     @discardableResult
-    private func freezeResolvedAutoCropIfNeeded(from result: RenderResult, for path: String) -> Bool {
+    private func freezeResolvedAutoCropIfNeeded(
+        from result: RenderResult,
+        for path: String,
+        renderedConfig: FrameEditState
+    ) -> Bool {
         let edit = frameEdits[path] ?? defaultEditState()
-        guard edit.manualCropRect == nil else { return false }
-        guard edit.autoCropEnabled else { return false }
+        let armed = edit.manualCropRect == nil ? edit.autoCropEnabled : edit.cropFromAuto
+        guard armed else { return false }
+        guard Self.sameDetectionGeometry(edit, renderedConfig) else { return false }
         guard let parts = result.metrics?.autocropResolvedRect, parts.count == 4 else { return false }
+        let rect = NormalizedRect(x1: parts[0], y1: parts[1], x2: parts[2], y2: parts[3])
+        let key = result.metrics?.autocropResolvedKey ?? ""
+        let squared = result.metrics?.autocropSquared == true
+        // Square First was turned off, or the frame got its own angle, while this render ran.
+        if squared, !Self.squaresOnArm(edit) { return false }
+        if edit.manualCropRect == rect, edit.cropDetectKey == key, !squared { return false }
         let imageAspect = Double(result.width) / max(Double(result.height), 1)
         applyDetectedCropRect(
-            NormalizedRect(x1: parts[0], y1: parts[1], x2: parts[2], y2: parts[3]),
+            rect,
             for: path,
             imageAspect: imageAspect,
             fromAuto: true,
-            detectKey: result.metrics?.autocropResolvedKey ?? ""
+            detectKey: key,
+            replacingAutoCrop: true,
+            squaredFineRotation: Self.squaredFineRotationToFreeze(
+                edit: edit,
+                fineRotation: result.metrics?.autocropResolvedFineRotation,
+                squared: squared
+            ),
+            squared: squared
         )
         previewMemo.invalidate(path: path)
         return true
+    }
+
+    /// NegPy `squares_on_arm`: Square First on, not yet run for this arm, and no skew of the frame's own.
+    nonisolated static func squaresOnArm(_ edit: FrameEditState) -> Bool {
+        edit.autocropSquare && !edit.autocropSquared && edit.fineRotation == 0
+    }
+
+    nonisolated static func squaredFineRotationToFreeze(
+        edit: FrameEditState,
+        fineRotation: Double?,
+        squared: Bool
+    ) -> Double? {
+        guard squared, squaresOnArm(edit) else { return nil }
+        return fineRotation
+    }
+
+    nonisolated static func sameDetectionGeometry(_ lhs: FrameEditState, _ rhs: FrameEditState) -> Bool {
+        lhs.rotation == rhs.rotation
+            && lhs.flipHorizontal == rhs.flipHorizontal
+            && lhs.flipVertical == rhs.flipVertical
+            && lhs.fineRotation == rhs.fineRotation
+    }
+
+    /// Width over height of the source after quarter turns; normalized crop rects live in that space.
+    nonisolated static func orientedAspect(width: Int, height: Int, rotation: Int) -> Double {
+        let w = Double(max(width, 1))
+        let h = Double(max(height, 1))
+        return rotation % 2 == 0 ? w / h : h / w
     }
 
     private func finishCropPreviewOverlay(for path: String, result: RenderResult) {
@@ -906,6 +971,7 @@ final class EngineSession {
     private func defaultEditState() -> FrameEditState {
         var edit = FrameEditState()
         edit.autoCropEnabled = preferences.autoCropEnabled
+        edit.autocropSquare = preferences.autoStraightenEnabled
         applyOpticalDustPreferences(to: &edit)
         return edit
     }
@@ -943,11 +1009,16 @@ final class EngineSession {
 
     private func applyAutoCropPreferenceToLoadedEdits() {
         let enabled = preferences.autoCropEnabled
+        let straighten = preferences.autoStraightenEnabled
         var changed = false
         for path in frameEdits.keys {
             guard frameEdits[path]?.manualCropRect == nil else { continue }
             if frameEdits[path]?.autoCropEnabled != enabled {
                 frameEdits[path]?.autoCropEnabled = enabled
+                changed = true
+            }
+            if frameEdits[path]?.autocropSquared == false, frameEdits[path]?.autocropSquare != straighten {
+                frameEdits[path]?.autocropSquare = straighten
                 changed = true
             }
         }
@@ -1583,6 +1654,9 @@ final class EngineSession {
             if flat["crop_from_auto"] == nil, flat["auto_crop_enabled"] == nil {
                 edit.autoCropEnabled = preferences.autoCropEnabled
             }
+            if !loaded.hasSidecar || flat["autocrop_square"] == nil {
+                edit.autocropSquare = preferences.autoStraightenEnabled
+            }
             if flat["dust_remove"] == nil {
                 applyOpticalDustPreferences(to: &edit)
             }
@@ -1804,7 +1878,11 @@ final class EngineSession {
             }
             let applySettleSideEffects = settle && !isFineRotationInteracting && !isCropToolActive
             if applySettleSideEffects {
-                let frozeAutoCrop = freezeResolvedAutoCropIfNeeded(from: result, for: path)
+                let frozeAutoCrop = freezeResolvedAutoCropIfNeeded(
+                    from: result,
+                    for: path,
+                    renderedConfig: effectiveConfig
+                )
                 await persistPendingEditsForSettledPreview(path: path, frozeAutoCrop: frozeAutoCrop)
                 if frozeAutoCrop {
                     await refreshDiskPreviewCache(

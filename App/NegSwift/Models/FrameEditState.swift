@@ -70,6 +70,10 @@ struct FrameEditState: Equatable, Codable, Sendable {
     var cropFromAuto: Bool = false
     /// NegPy ``crop_detect_key`` — detection identity for the stored auto crop.
     var cropDetectKey: String = ""
+    /// NegPy ``autocrop_square`` (Square First) — a newly armed auto crop levels the frame to its film edges first.
+    var autocropSquare: Bool = true
+    /// NegPy ``autocrop_squared`` — Square First has run for this arm.
+    var autocropSquared: Bool = false
     /// NegPy ``manual_heal_strokes`` — scratch/hair polylines in source-normalized space.
     var manualHealStrokes: [HealStroke] = []
     /// NegPy ``manual_dust_size`` — heal brush diameter at HEAL_SIZE_REF scale.
@@ -107,6 +111,8 @@ struct FrameEditState: Equatable, Codable, Sendable {
         case cropRect = "crop_rect"
         case cropFromAuto = "crop_from_auto"
         case cropDetectKey = "crop_detect_key"
+        case autocropSquare = "autocrop_square"
+        case autocropSquared = "autocrop_squared"
         case manualHealStrokes = "manual_heal_strokes"
         case manualDustSize = "manual_dust_size"
     }
@@ -141,6 +147,8 @@ struct FrameEditState: Equatable, Codable, Sendable {
         manualCropRect: NormalizedRect? = nil,
         cropFromAuto: Bool = false,
         cropDetectKey: String = "",
+        autocropSquare: Bool = true,
+        autocropSquared: Bool = false,
         manualHealStrokes: [HealStroke] = [],
         manualDustSize: Int = EditControlDefaults.manualDustSize
     ) {
@@ -171,6 +179,8 @@ struct FrameEditState: Equatable, Codable, Sendable {
         self.manualCropRect = manualCropRect
         self.cropFromAuto = cropFromAuto
         self.cropDetectKey = cropDetectKey
+        self.autocropSquare = autocropSquare
+        self.autocropSquared = autocropSquared
         self.manualHealStrokes = manualHealStrokes
         self.manualDustSize = manualDustSize
     }
@@ -205,12 +215,24 @@ struct FrameEditState: Equatable, Codable, Sendable {
         autocropRatio = try container.decodeIfPresent(String.self, forKey: .autocropRatio) ?? "Free"
         cropFromAuto = try container.decodeIfPresent(Bool.self, forKey: .cropFromAuto) ?? false
         cropDetectKey = try container.decodeIfPresent(String.self, forKey: .cropDetectKey) ?? ""
+        autocropSquare = try container.decodeIfPresent(Bool.self, forKey: .autocropSquare) ?? false
+        autocropSquared = try container.decodeIfPresent(Bool.self, forKey: .autocropSquared) ?? false
         if let parts = try container.decodeIfPresent([Double].self, forKey: .cropRect), parts.count == 4 {
             manualCropRect = NormalizedRect(x1: parts[0], y1: parts[1], x2: parts[2], y2: parts[3])
         } else if let parts = try container.decodeIfPresent([Double].self, forKey: .manualCropRect), parts.count == 4 {
             manualCropRect = NormalizedRect(x1: parts[0], y1: parts[1], x2: parts[2], y2: parts[3])
         } else {
             manualCropRect = nil
+        }
+        if manualCropRect != nil {
+            autoCropEnabled = false
+        } else if try container.decodeIfPresent(Bool.self, forKey: .autoCropEnabled) == nil,
+                  let armed = try container.decodeIfPresent(Bool.self, forKey: .cropFromAuto)
+        {
+            autoCropEnabled = armed
+        }
+        if manualCropRect == nil {
+            cropFromAuto = false
         }
         manualHealStrokes = try container.decodeIfPresent([HealStroke].self, forKey: .manualHealStrokes) ?? []
         manualDustSize = try container.decodeIfPresent(Int.self, forKey: .manualDustSize)
@@ -242,11 +264,6 @@ struct FrameEditState: Equatable, Codable, Sendable {
         try container.encode(autoNormalizeContrast, forKey: .autoNormalizeContrast)
         try container.encode(analysisBuffer, forKey: .analysisBuffer)
         try container.encode(autoDensityUsesCrop, forKey: .autoDensityUsesCrop)
-        if manualCropRect == nil {
-            try container.encode(autoCropEnabled, forKey: .autoCropEnabled)
-        } else {
-            try container.encode(false, forKey: .autoCropEnabled)
-        }
         try container.encode(dustRemove, forKey: .dustRemove)
         try container.encode(dustThreshold, forKey: .dustThreshold)
         try container.encode(dustSize, forKey: .dustSize)
@@ -255,16 +272,26 @@ struct FrameEditState: Equatable, Codable, Sendable {
         try container.encode(flipHorizontal, forKey: .flipHorizontal)
         try container.encode(flipVertical, forKey: .flipVertical)
         try container.encode(autocropRatio, forKey: .autocropRatio)
+        try container.encode(autocropSquare, forKey: .autocropSquare)
+        try container.encode(autocropSquared, forKey: .autocropSquared)
+        // Every save states the whole crop: the sidecar save merges onto the stored file and keeps
+        // keys left out. `auto_crop_enabled` migrates onto `crop_from_auto`, so it is written only
+        // when there is no rect, where the two mean the same thing.
         if let manualCropRect {
             if cropFromAuto {
                 try container.encode(manualCropRect.arrayValue(), forKey: .cropRect)
                 try container.encode(true, forKey: .cropFromAuto)
-                if !cropDetectKey.isEmpty {
-                    try container.encode(cropDetectKey, forKey: .cropDetectKey)
-                }
+                try container.encode(cropDetectKey, forKey: .cropDetectKey)
             } else {
                 try container.encode(manualCropRect.arrayValue(), forKey: .manualCropRect)
+                try container.encode(false, forKey: .cropFromAuto)
+                try container.encode("", forKey: .cropDetectKey)
             }
+        } else {
+            try container.encodeNil(forKey: .cropRect)
+            try container.encode(autoCropEnabled, forKey: .autoCropEnabled)
+            try container.encode(autoCropEnabled, forKey: .cropFromAuto)
+            try container.encode("", forKey: .cropDetectKey)
         }
         if !manualHealStrokes.isEmpty {
             try container.encode(manualHealStrokes, forKey: .manualHealStrokes)
@@ -318,6 +345,8 @@ struct FrameEditState: Equatable, Codable, Sendable {
             manualCropRect: cropRect,
             cropFromAuto: cropFromAuto && cropRect != nil,
             cropDetectKey: cropDetectKey,
+            autocropSquare: bool(config["autocrop_square"], default: false),
+            autocropSquared: bool(config["autocrop_squared"], default: false),
             manualHealStrokes: HealStroke.fromFlatValue(config["manual_heal_strokes"]),
             manualDustSize: int(config["manual_dust_size"], default: EditControlDefaults.manualDustSize)
         )

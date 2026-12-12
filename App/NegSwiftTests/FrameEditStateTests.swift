@@ -69,6 +69,24 @@ struct FrameEditStateTests {
         #expect(resolved.manualCropRect?.x1 == 0.1)
     }
 
+    /// NegPy defaults Square First off, so a sidecar without the key never squares.
+    @Test func squareFirstKeysRoundTripThroughSidecarShape() throws {
+        #expect(FrameEditState.fromFlatConfig([:]).autocropSquare == false)
+        let flat = FrameEditState.fromFlatConfig(["autocrop_square": true, "autocrop_squared": true])
+        #expect(flat.autocropSquare)
+        #expect(flat.autocropSquared)
+
+        var edit = FrameEditState()
+        edit.autocropSquare = true
+        edit.autocropSquared = true
+        let data = try JSONEncoder().encode(edit)
+        let dict = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(dict["autocrop_square"] as? Bool == true)
+        #expect(dict["autocrop_squared"] as? Bool == true)
+        let decoded = try JSONDecoder().decode(FrameEditState.self, from: data)
+        #expect(decoded.autocropSquare && decoded.autocropSquared)
+    }
+
     @Test func fromFlatConfigAcceptsLegacyProcessModeKeys() {
         #expect(FrameEditState.fromFlatConfig(["process_mode": "C41"]).processMode == .c41)
         #expect(FrameEditState.fromFlatConfig(["process_mode": "B&W"]).processMode == .bw)
@@ -113,7 +131,9 @@ struct FrameEditStateTests {
         #expect(object?["auto_exposure"] as? Bool == false)
         #expect(object?["analysis_buffer"] as? Double == 0.15)
         #expect(object?["auto_density_uses_crop"] as? Bool == false)
-        #expect(object?["auto_crop_enabled"] as? Bool == false)
+        // A rect states its kind with `crop_from_auto`; `auto_crop_enabled` would migrate over it.
+        #expect(object?["auto_crop_enabled"] == nil)
+        #expect(object?["crop_from_auto"] as? Bool == false)
         #expect(object?["dust_remove"] as? Bool == true)
         #expect(object?["dust_threshold"] as? Double == 0.55)
         #expect(object?["dust_size"] as? Int == 5)

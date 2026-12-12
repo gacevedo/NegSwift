@@ -32,7 +32,7 @@ NegPy **0.70.0** oracle pin: native **P0** signed off; **P1** edit-path parity a
 | **M14** Batch export | **Done** | Sheet scope + tests — [docs/BATCH_EXPORT.md](docs/BATCH_EXPORT.md) |
 | **M15** Zone tone controls | **Done** | Shadows/Highlights Density + Shadows/Highlights Grade (ISO-R split grade), same as NegPy Tone panel |
 | **M16** Build-time engine | **Done** | Runtime toggle removed; **Swift default**; oracle via `NegSwift-Python` scheme. See §7 M16, [docs/ENGINE_SELECTION.md](docs/ENGINE_SELECTION.md) |
-| **S0–S14** Native Swift engine | **S13 done** (human + optional S13l) | S13a–m done (through export perf). Optional **S13l** (Metal dust / autocrop / histograms) only if profiling shows hot CPU stages. S14 RAW look is in. See §14 |
+| **S0–S15** Native Swift engine | **S13 done** (human + optional S13l) | S13a–m done (through export perf). Optional **S13l** (Metal dust / autocrop / histograms) only if profiling shows hot CPU stages. S14 RAW look is in. S15 Square First (rotation only) is in. See §14 |
 
 **Resume here:** **M12 manual benches** on a real ≥20 MP scan ([docs/PERFORMANCE.md](docs/PERFORMANCE.md)); **S13 human rows** in [docs/MANUAL_TEST_CHECKLIST.md](docs/MANUAL_TEST_CHECKLIST.md) § S13; then **release smoke** (M10 checklist) and sign/notarize per [docs/RELEASE.md](docs/RELEASE.md). Native engine **S13m** export perf is in (`target_px` prints at export long edge, reuses preview cache, `make compare-s9-target`, `ExportPerfTests`). Full-res `original` export and JPEG/TIFF encode still use CPU readback by design.
 
@@ -1118,6 +1118,7 @@ S13 phase cards live in this section. Human rows are in [`docs/MANUAL_TEST_CHECK
 | **S12** | Metal (optional) | **Done** — CPU-vs-Metal MAE (`make compare-s12`); slider feel on ~20 MP. Not a look gate. |
 | **S13** | Interactive + first-load performance | **Done** (automated) — S13a–m shipped. **S13l** optional (Metal dust / autocrop / histograms if profiling shows hot CPU stages). Human checklist rows remain. Not a look gate except S13i X-Trans PPG (keep S8/S14 MAE). |
 | **S14** | Camera RAW (LibRaw) | **Done** — sensor-native linear for NegPy’s camera RAW list; ImageIO is not the look path. Preview/thumb uses LibRaw `half_size` (Bayer) like NegPy |
+| **S15** | Square First (auto straighten), rotation only | **In** (automated) — `FrameSkew` ports NegPy `skew.py` film/gate edge fit (RANSAC, NumPy PCG64, rotation-only solve) into `Autocrop.resolveArmed`; no keystone in lite. The fit starts square, then again from the angle it finds (NegPy uses LSD angles); a self-consistent start sweep runs only when no opposite pair is found. A lite film-box miss falls back to autocrop's trimmed threshold box. No profile-line fallback (those fits cannot pass the trust gate). `make compare-s15 --scan …` reports real scans (not gated): lite's film box differs from NegPy's consensus detector. Preferences toggle **Straighten to film edges**, on by default for new scans. Gate: `make compare-s15` (angle Δ ≤ 0.1° vs NegPy `squared_geometry`, keystone off) + `FrameSkewTests` |
 
 Do not start S12–S14 before S4a. Do not start S11 before S6. Do not compare Swift-at-S4 to Python-at-app-defaults.
 

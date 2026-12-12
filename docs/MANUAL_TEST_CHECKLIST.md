@@ -299,7 +299,7 @@ See [PLAN.md](../PLAN.md) §7 M16 and [ENGINE_SELECTION.md](ENGINE_SELECTION.md)
 
 ---
 
-## Native Swift engine (S0–S14)
+## Native Swift engine (S0–S15)
 
 Swift is the default **app** backend (M16). Parity A/B uses `make compare-*` scripts or a **NegSwift-Python** build on the **same** named scan, then the checks below. Do not fail a vertical for items listed under **Still wrong** in the native-engine plan. Do not compare Swift-at-S4 to Python-at-app-defaults (autos + sharpen on) — that is S5+S8.
 
@@ -433,6 +433,9 @@ Pinned S8 config (both backends): S5 pin plus Lab defaults (`saturation=1`, `sha
 - [x] Preview and export share the same crop
 - [x] Human: holder scan auto-crops; sidecar freeze; preview and export share the same rect
 - [ ] Human: Swift backend, `_DSF8434.RAF` (or another camera-scan RAW with no clipping bed) auto-crops in the same class as Python
+- [x] Rotate 90°, flip, or Fine Rotation on a frozen auto crop re-detects once under the new key and re-freezes it; crop-tool drags keep the stored rect (`AutoCropBackendFlowTests`, `AutoCropSessionFlowTests`)
+- [x] A frozen auto crop saves as `crop_from_auto: true` (no `auto_crop_enabled`, which migrates over it); a manual crop saves `crop_from_auto: false`; Reset Crop writes `crop_rect: null` (`AutoCropSidecarTests`)
+- [ ] Human: auto-cropped holder scan, Fine Rotation ±2° then close the Crop Tool — crop re-fits with no holder wedges; sidecar `crop_detect_key` updates
 - [x] Still wrong: keystone / k1 (unused in lite)
 
 ### S12 — Metal (optional)
@@ -484,7 +487,21 @@ S13a–m (slider reprints + one decode + Accelerate + splash/thumbs + progressiv
 - [x] Human: Swift backend, NEF — orange mask still orange; A/B at app defaults vs Python
 - [x] Human: same for ARW (and any other camera RAW you have)
 - [x] Human: Swift backend, Import Folder of 3+ RAWs — tracked under S13f / S13j (thumbs + first-open), not a closed S14 look gate
+- [ ] Human: Xcode ⌘R (Debug, scheme NegSwift) opens a camera RAW with no `DECODE_FAILED`, and the build log has no `NegSwiftLibRaw built WITHOUT LibRaw` warning (if present: reset package caches — [ENGINE_SELECTION.md](ENGINE_SELECTION.md#libraw-swift-builds))
 - [x] Still wrong: JXL, Coolscan NEF, Noritsu / FFF / Pakon special loaders, demosaic picker, IR sidecars
+
+### S15 — Square First (auto straighten, rotation only)
+
+- [x] Automated: NumPy `default_rng(0)` draws match (`pcg64MatchesNumPyDefaultRngZero`); tilted holder fits undo ±0.8–7° within 0.15° (`FrameSkewTests`)
+- [x] Automated: squares once per arm; own Fine Rotation or Square First off never turns; key gains `|square` (`FrameSkewTests`, `AutoCropBackendFlowTests`)
+- [x] Automated: open and render report the angle; the session freezes `fine_rotation` + `autocrop_squared`; Reset Crop re-arms (`AutoCropSessionFlowTests`)
+- [x] Automated oracle: `make compare-s15` — Swift vs NegPy `squared_geometry` (keystone off), angle Δ ≤ 0.1° on the synthetic tilts
+- [ ] Human: tilted holder scan with no sidecar opens level and cropped; sidecar has `autocrop_square`, `autocrop_squared`, `fine_rotation`
+- [ ] Human: Preferences → turn off **Straighten to film edges**; a new tilted scan stays tilted and still crops
+- [ ] Human: the same scan in desktop NegPy shows the same Fine Rotation (Tilt/Swing stay 0)
+- [x] Automated: on 12 local camera-scan RAFs, 11 match NegPy's trust decision and land within 0.08° (`compare_s15_skew.py --scan …`, report only); `_DSF8434` stays unrotated (NegPy -0.79°) because the lite film box differs
+- [x] Automated: live session on the native backend freezes the squared angle on import, TIFF and RAF (`EngineSessionSquareFirstLiveTests`; RAF via `NEGSWIFT_S14_RAF`)
+- [x] Still wrong: keystone (Tilt/Swing) fit, LSD start angles, NegPy consensus film-box detector, profile-line fallback for frames with no film box, cheap strip thumbs before the first freeze
 
 ---
 

@@ -22,8 +22,9 @@ def _write_bw_tiff(path: Path) -> None:
 def test_detect_c41_orange_mask_tiff(sample_tiff: Path) -> None:
     result = detect_process_mode_dict(str(sample_tiff))
     assert result["skipped"] is False
+    # Flat orange mask can read as B&W upstream (no chroma spread) while still
+    # marking a color source; lite maps that to Color Negative.
     assert result["process_mode"] == "Color Negative"
-    assert result["detected_mode"] == "Color Negative"
 
 
 def test_detect_bw_monochrome_tiff(tmp_path: Path) -> None:
@@ -71,6 +72,7 @@ def test_detect_force_ignores_sidecar(sample_tiff: Path) -> None:
         result = detect_process_mode_dict(str(sample_tiff), force=True)
         assert result["skipped"] is False
         assert result["process_mode"] == "Color Negative"
+        assert result["detected_mode"] in {"Color Negative", "B&W Negative"}
     finally:
         sidecar.unlink(missing_ok=True)
 

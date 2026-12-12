@@ -235,6 +235,33 @@ struct AutocropTests {
         #expect(again?["autocrop_resolved_rect"] == nil)
     }
 
+    @Test func percentileSelectionMatchesSortedDefinition() {
+        func sortedPercentile(_ v: [Float], _ q: Double) -> Float {
+            let s = v.sorted()
+            if s.count == 1 { return s[0] }
+            let idx = q / 100 * Double(s.count - 1)
+            let lo = Int(idx)
+            let hi = min(lo + 1, s.count - 1)
+            let t = Float(idx - Double(lo))
+            return s[lo] * (1 - t) + s[hi] * t
+        }
+        var rng = SystemRandomNumberGenerator()
+        let shapes: [[Float]] = [
+            (0..<1001).map { _ in Float.random(in: 0...1, using: &rng) },
+            (0..<500).map { _ in Float(Int.random(in: 0...4, using: &rng)) },
+            [Float](repeating: 0.3, count: 64),
+            (0..<300).map { Float($0) },
+            (0..<300).map { Float(300 - $0) },
+            [0.7],
+            [0.2, 0.9],
+        ]
+        for values in shapes {
+            for q in [0.0, 2, 20, 50, 60, 80, 90, 98, 99.5, 100] {
+                #expect(Autocrop.percentile(values, q) == sortedPercentile(values, q))
+            }
+        }
+    }
+
     @Test func openSuggestsCropWhenArmed() throws {
         let url = try writeFrameTIFF(width: 160, height: 120)
         defer { try? FileManager.default.removeItem(at: url) }

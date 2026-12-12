@@ -170,7 +170,9 @@ private func meanLuma(_ buffer: LinearRGBBuffer, y: Int) -> Float {
     var sum: Float = 0
     for x in 0..<buffer.width {
         let i = (y * buffer.width + x) * 3
-        sum += 0.2126 * buffer.pixels[i] + 0.7152 * buffer.pixels[i + 1] + 0.0722 * buffer.pixels[i + 2]
+        sum += Float(ExposureConstants.lumaR) * buffer.pixels[i]
+            + Float(ExposureConstants.lumaG) * buffer.pixels[i + 1]
+            + Float(ExposureConstants.lumaB) * buffer.pixels[i + 2]
     }
     return sum / Float(buffer.width)
 }

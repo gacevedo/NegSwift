@@ -78,11 +78,32 @@ struct PrintCurveTests {
     }
 
     @Test func fullToeLiftStrength() {
+        // Knee-warp toe=+1 softens shadow roll-off (NegPy ~1.97 D vs ~2.25 D at x=1).
+        let (_, base) = curve()
         let (_, out) = curve(toe: 1)
+        let dBase = outputToDensity(base[base.count - 1])
         let d = outputToDensity(out[out.count - 1])
-        let expected = ExposureConstants.dMax - ExposureConstants.toeShoulderStrength * ExposureConstants.toeHeight
-        #expect(abs(d - expected) < 0.1)
-        #expect(expected < 1.7)
+        #expect(d < dBase - 0.15)
+        #expect(abs(d - 1.968) < 0.05)
+    }
+
+    @Test func kneeWarpIdentityAtZero() {
+        let knees = PrintCurve.printKnees(slopeG: 4, toe: 0, shoulder: 0)
+        #expect(abs(knees.toeStretch - 1) < 1e-12)
+        #expect(abs(knees.shoulderStretch - 1) < 1e-12)
+        let v = 1.2
+        #expect(
+            abs(
+                PrintCurve.kneeWarp(
+                    v,
+                    vStar: 0.75,
+                    dMinEff: 0.06,
+                    dMaxEff: 2.3,
+                    toeStretch: 1,
+                    shoulderStretch: 1
+                ) - v
+            ) < 1e-12
+        )
     }
 
     @Test func referencePrintsAtTargetGradeInvariant() {
@@ -296,6 +317,42 @@ struct PrintCurveTests {
         #expect(yellowB / Double(n) < baseB / Double(n))
     }
 
+    @Test func meteredPivotPrintsAnchorAtTargetThroughMidtone() {
+        let slope = 4.0
+        let anchor = 0.5
+        let pivot = PrintCurve.computePivot(slope: slope, density: 1, anchor: anchor)
+        let v = PrintCurve.throughMidtone(slope * (anchor - pivot))
+        #expect(abs(v - PrintCurve.referenceLinearValue(target: ExposureConstants.anchorTargetDensity)) < 1e-9)
+    }
+
+    @Test func shadowHoldLiftsOnlyPastReachAndCaps() {
+        let slope = 4.0
+        let pivot = PrintCurve.computePivot(slope: slope, density: 1)
+        #expect(PrintCurve.shadowHoldOffset(slope: slope, pivot: pivot, shadowPoint: 0.5) == 0)
+        let deep = PrintCurve.shadowHoldOffset(slope: slope, pivot: pivot, shadowPoint: 2.0)
+        #expect(deep == -ExposureConstants.shadowHoldMax)
+        let vStart = PrintCurve.referenceLinearValue(target: ExposureConstants.shadowReachDensity)
+            + ExposureConstants.shadowHoldOvershoot
+        let straight = PrintCurve.beforeMidtone(
+            vStart + 0.1,
+            mg: ExposureConstants.paperMidtoneGamma,
+            w: ExposureConstants.paperGammaWidth,
+            vStar: PrintCurve.referenceLinearValue()
+        )
+        let point = pivot + straight / slope
+        let partial = PrintCurve.shadowHoldOffset(slope: slope, pivot: pivot, shadowPoint: point)
+        #expect(abs(partial + ExposureConstants.shadowHoldStrength * 0.1) < 1e-6)
+    }
+
+    @Test func quadraticCoreHoldsAtVertex() {
+        let k = 2.0
+        let curv = -1.5
+        let vertex = -k / (2 * curv)
+        let atVertex = PrintCurve.quadraticCore(k: k, pivot: 0.2, curv: curv, u: vertex)
+        #expect(PrintCurve.quadraticCore(k: k, pivot: 0.2, curv: curv, u: vertex + 0.3) == atVertex)
+        #expect(PrintCurve.quadraticCore(k: k, pivot: 0.2, curv: curv, u: vertex - 0.1) < atVertex)
+    }
+
     private func curve(
         toe: Double = 0,
         shoulder: Double = 0,
@@ -322,12 +379,15 @@ struct PrintCurveTests {
         let slope = PrintCurve.gradeToSlope(grade, densityRange: lumRange)
         let pivot = PrintCurve.computePivot(slope: slope, density: density, dMin: dMin)
         let (sg, hg) = PrintCurve.splitGradeDeltas(grade: grade, shadowGrade: shadowGrade, highlightGrade: highlightGrade)
+        let knees = PrintCurve.printKnees(slopeG: slope, toe: toe, shoulder: shoulder)
         let lin = PrintCurve.apply(
             ramp,
             pivots: (pivot, pivot, pivot),
             slopes: (slope, slope, slope),
-            toe: toe,
-            shoulder: shoulder,
+            toe: knees.toeHeight,
+            shoulder: knees.shoulderHeight,
+            toeStretch: knees.toeStretch,
+            shoulderStretch: knees.shoulderStretch,
             dMin: dMin,
             shadowDensity: shadowDensity,
             highlightDensity: highlightDensity,

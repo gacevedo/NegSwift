@@ -8,7 +8,6 @@ import threading
 from pathlib import Path
 from typing import Any
 
-import cv2
 import numpy as np
 from negpy.domain.models import WorkspaceConfig
 from negpy.features.geometry.logic import autocrop_detection_key, resolve_autocrop_rect
@@ -46,7 +45,7 @@ def _check_cancel(cancel: threading.Event | None) -> None:
 
 def _use_camera_wb(config: WorkspaceConfig) -> bool:
     """Match export decode and NegPy desktop preview: neutral only when linear_raw is on."""
-    return not effective_linear_raw(config.process, config.exposure.render_intent)
+    return not effective_linear_raw(config.process)
 
 
 def _detected_crop_rect(metrics: dict[str, Any], frame_width: int, frame_height: int) -> list[float] | None:
@@ -106,13 +105,23 @@ def _evict_source_cache_if_asset_changed(path: str) -> None:
     _active_asset_path = resolved
 
 
+# Lite-shell overrides on NegPy DEFAULT_WORKSPACE_CONFIG (match native default_workspace.json).
+_NEGSWIFT_LITE_DEFAULTS: dict[str, Any] = {
+    "grade": 100.0,
+    "crosstalk_strength": 0.5,
+    "autocrop_ratio": "3:2",
+    "autocrop_offset": 1,
+    "auto_density_uses_crop": True,
+    "crop_from_auto": True,
+}
+
+
 def _base_flat_dict(path: str) -> dict[str, Any]:
     raw = read_raw_sidecar(path)
     if raw is not None:
         return dict(raw)
     flat = DEFAULT_WORKSPACE_CONFIG.to_dict()
-    flat["auto_density_uses_crop"] = True
-    flat["crop_from_auto"] = True
+    flat.update(_NEGSWIFT_LITE_DEFAULTS)
     return flat
 
 
@@ -243,6 +252,20 @@ def _slim_preview_metrics(
     crop_preview_full: bool,
 ) -> dict[str, Any]:
     slim = {key: metrics[key] for key in _PREVIEW_METRIC_KEYS if key in metrics}
+    # NegPy 0.70+: ``autocrop_resolved`` is an ArmedCrop; expose the prior wire keys.
+    resolved = metrics.get("autocrop_resolved")
+    if resolved is not None:
+        rect = getattr(resolved, "rect", None)
+        key = getattr(resolved, "key", None)
+        if rect is not None and "autocrop_resolved_rect" not in slim:
+            slim["autocrop_resolved_rect"] = [float(v) for v in rect]
+        if key is not None and "autocrop_resolved_key" not in slim:
+            slim["autocrop_resolved_key"] = key
+        skew = getattr(resolved, "skew", None)
+        if skew is not None:
+            slim["autocrop_resolved_fine_rotation"] = float(skew[0])
+        if getattr(resolved, "squared", False):
+            slim["autocrop_squared"] = True
     if crop_preview_full:
         detected = _detected_crop_rect(metrics, frame_width, frame_height)
         if detected is not None:
@@ -302,7 +325,11 @@ def _render_preview_raster_preview_manager(
         scale = preview_size / long_edge
         target_w = max(1, int(frame_w * scale))
         target_h = max(1, int(frame_h * scale))
-        u8 = cv2.resize(u8, (target_w, target_h), interpolation=cv2.INTER_AREA)
+        # NegPy 0.70+ no longer depends on OpenCV; BOX matches INTER_AREA on a shrink.
+        u8 = np.asarray(
+            Image.fromarray(u8).resize((target_w, target_h), Image.Resampling.BOX),
+            dtype=np.uint8,
+        )
     h, w = u8.shape[:2]
 
     slim_metrics = _slim_preview_metrics(

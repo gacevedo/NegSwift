@@ -12,13 +12,13 @@ Guidance for AI agents working in the NegSwift repository.
 
 NegSwift is a **macOS-only SwiftUI lite shell** for film-negative processing. The **shipping app** links the native engine in `Packages/NegSwiftEngine` (in-process). Python **NegPy** (`negpy` import) is the dev parity oracle via `Engine/`, `make compare-*`, and optional **NegSwift-Python** scheme builds — not bundled in release.
 
-**Exception (native port only):** `Packages/NegSwiftEngine` is an approved third implementation of NegSwift-lite pipeline math (CPU-first, Python as oracle). Do **not** copy NegPy `.py` / `.wgsl` into `App/`. See the native-engine plan and `docs/MANUAL_TEST_CHECKLIST.md` § S0–S14. All other Swift code still must not reimplement pipeline math.
+**Exception (native port only):** `Packages/NegSwiftEngine` is an approved third implementation of NegSwift-lite pipeline math (CPU-first, Python as oracle). Do **not** copy NegPy `.py` / `.wgsl` into `App/`. See the native-engine plan and `docs/MANUAL_TEST_CHECKLIST.md` § S0–S15. All other Swift code still must not reimplement pipeline math.
 
 | Layer | Path | Owns |
 |-------|------|------|
 | Swift UI | `App/` | SwiftUI, engine lifecycle, display |
 | Engine | `Engine/negswift_engine/` | IPC, orchestration, persist glue |
-| Native engine | `Packages/NegSwiftEngine` | Approved lite-path port (S0–S14); Python is oracle |
+| Native engine | `Packages/NegSwiftEngine` | Approved lite-path port (S0–S15); Python is oracle |
 | Upstream | `Vendor/NegPy` (git submodule) | Pipeline, loaders, export, configs |
 
 **License:** GPL-3.0 for the whole product. NegPy is GPL-3.0 — do not introduce incompatible licenses.
@@ -42,7 +42,7 @@ uv run pytest tests/ -v
 uv run pytest tests/test_render.py -v      # single test
 uv run pytest tests/test_perf.py -v        # M12 perf harness (synthetic)
 make bench-engine                          # from repo root — refresh perf_baseline.json
-make test-native-engine                    # SwiftPM NegSwiftEngine tests (S0+)
+make test-native-engine                    # SwiftPM NegSwiftEngine tests (S0+); serial — suites share global caches/counters
 make compare-engines                       # Python vs Swift display MAE (informational)
 make compare-linear-decode                 # S1: Python vs Swift linear RGB MAE on sample.tif
 make compare-s4a                           # S4a: working-space OETF MAE at pinned print config
@@ -53,6 +53,7 @@ make compare-s8                            # S8: MAE at app defaults (autos + La
 make compare-s12                           # S12: CPU-vs-Metal MAE on used WGSL stages
 make compare-s13                           # S13a–k: reprint + geometry + decode reuse + Accelerate + splash/thumbs + progressive paint + GPU present + RAW PPG + queue/prefetch + disk preview cache
 make compare-s14                           # S14: RAW linear + S8 MAE (synthetic DNG; skip-if-missing locals)
+make compare-s15                           # S15: Square First angle vs NegPy squared_geometry (rotation only)
 make compare-s9                            # S9: Python vs Swift export dimensions
 make compare-s9-target                     # S13m: Python vs Swift target_px export MAE
 make test-s9-stdio                         # S9: test_export.py against Swift serve --stdio
@@ -102,9 +103,9 @@ Work incrementally per **`PLAN.md`**. Each milestone must be **manually testable
 | **M14** | **Done** — Batch export (sheet scope + tests) — [docs/BATCH_EXPORT.md](docs/BATCH_EXPORT.md) |
 | **M15** | **Done** — Zone tone controls (shadows/highlights density + split grade) |
 | **M16** | **Done** — Build-time engine selection; Swift default — [docs/ENGINE_SELECTION.md](docs/ENGINE_SELECTION.md) |
-| **S0–S14** | Native Swift engine — **S13 automated done** (optional S13l; human rows open). S13m export perf is in. S14 RAW look is in. Checklist § S0–S14 |
+| **S0–S15** | Native Swift engine — **S13 automated done** (optional S13l; human rows open). S13m export perf is in. S14 RAW look is in. S15 Square First (auto straighten, rotation only) is in. Checklist § S0–S15 |
 
-**Current status (2026-09-10):** M0–M16 feature complete. **M16** — Swift is the default and only shipped app backend; Python oracle via `NegSwift-Python` scheme and `make compare-*` (dev only). Native engine **S14** is in; **S13m** export perf is in. **M12** manual benches and **S13 human rows** remain — [docs/PERFORMANCE.md](docs/PERFORMANCE.md). Camera RAW on the Swift backend needs Homebrew `libraw`. `NEGSWIFT_LIBRAW=0 swift test` still builds the stub. iOS is out of scope (GPL vs App Store).
+**Current status (2026-11-22):** M0–M16 feature complete. Oracle pin **NegPy 0.70.0** — native **P0** default-path parity signed off; **P1** edit-path parity automated (Oklab saturation, Toe/Shoulder knee warp, heal optical paint gate) — human rows in [docs/MANUAL_TEST_CHECKLIST.md](docs/MANUAL_TEST_CHECKLIST.md). **M16** — Swift is the default and only shipped app backend; Python oracle via `NegSwift-Python` scheme and `make compare-*` (dev only). Native engine **S14** is in; **S13m** export perf is in. **M12** manual benches and **S13 human rows** remain — [docs/PERFORMANCE.md](docs/PERFORMANCE.md). Camera RAW on the Swift backend needs Homebrew `libraw`. `NEGSWIFT_LIBRAW=0 swift test` still builds the stub. iOS is out of scope (GPL vs App Store).
 
 ## Architecture rules
 
@@ -113,7 +114,7 @@ Work incrementally per **`PLAN.md`**. Each milestone must be **manually testable
 - **Do not copy** `negpy/features/*/logic.py`, shaders, or processors into `App/` or `Engine/`.
 - **Do not reimplement** density curves, normalization, CLAHE, etc. in the Swift UI target.
 - Engine Python code **imports** NegPy and wraps it. If an API is awkward, prefer a **small upstream PR** to NegPy over a local fork.
-- **Exception:** `Packages/NegSwiftEngine` may reimplement the NegSwift-lite path against Python goldens. Gate each vertical with the S0–S14 cards (pinned config, MAE, human A/B).
+- **Exception:** `Packages/NegSwiftEngine` may reimplement the NegSwift-lite path against Python goldens. Gate each vertical with the S0–S15 cards (pinned config, MAE, human A/B).
 
 ### 2. Engine = orchestration only
 
@@ -167,7 +168,7 @@ When adding a protocol method: update `ENGINE_PROTOCOL.md`, engine dispatcher, S
 
 ## Lite UI scope (v1)
 
-**In scope:** folder import, film strip, canvas preview, process mode, auto density/grade, density/grade/saturation, **zone tone (M15)** — shadows/highlights density and split grade, WB CMY, crop/rotation, JPEG/TIFF export, **batch export (M14)** — all or multi-selected frames, sidecar persist, **scratch tool (M13)** — polyline along scratch/hair into `manual_heal_strokes`.
+**In scope:** folder import, film strip, canvas preview, process mode, auto density/grade, density/grade/saturation, **zone tone (M15)** — shadows/highlights density and split grade, WB CMY, crop/rotation, **auto straighten (S15)** — Square First rotation only, no keystone, JPEG/TIFF export, **batch export (M14)** — all or multi-selected frames, sidecar persist, **scratch tool (M13)** — polyline along scratch/hair into `manual_heal_strokes`.
 
 **Out of scope (defer to full NegPy):** scanner/camera, dodge/burn, heal brush (paint), transport-line scratch tracer, lab/toning/finish panels, history/work prints, metadata gear library, soft proof, contact sheets, export presets/templates.
 
@@ -178,7 +179,7 @@ Do not expand scope without explicit user request. Prefer opening full NegPy for
 ```
 NegSwift/
 ├── AGENTS.md              # this file
-├── PLAN.md                # roadmap + milestones (M0–M16 + S0–S14 pointer)
+├── PLAN.md                # roadmap + milestones (M0–M16 + S0–S15 pointer)
 ├── NOTICE                 # NegPy upstream attribution
 ├── Vendor/NegPy/          # submodule (M9b+)
 ├── Packages/
@@ -209,6 +210,8 @@ NegSwift/
 
 Add tests for new engine methods and non-trivial Swift logic. Do not add tests that only assert mocks or trivial getters.
 
+Unit tests run inside the app as test host. `AppPreferencesStorage.defaults` switches to a throwaway suite under XCTest, so tests may set `AppPreferences` freely; UI tests pass `NEGSWIFT_UI_TEST_DEFAULTS_SUITE` plus launch arguments for sidebar state.
+
 ## Packaging
 
 - `make build-release` produces a Swift-only `.app` (in-process `NegSwiftEngine`).
@@ -234,7 +237,7 @@ See `docs/RELEASE.md` for signing/notarization.
 
 ## Common agent mistakes
 
-1. **Implementing pipeline math in `App/` or `Engine/`** — import NegPy instead. The only approved Swift math is `Packages/NegSwiftEngine` (S0–S14).
+1. **Implementing pipeline math in `App/` or `Engine/`** — import NegPy instead. The only approved Swift math is `Packages/NegSwiftEngine` (S0–S15).
 2. **Editing `Vendor/NegPy` for NegSwift features** — upstream PR or sibling checkout; submodule is a pin, not a fork workspace (except submodule SHA bumps).
 3. **Starting M10 before M9b** — submodule required for reproducible builds.
 4. **Breaking sidecar compatibility** — always use full `WorkspaceConfig` serialization.
@@ -261,11 +264,11 @@ NegSwift engine should stay thin as upstream adds headless APIs.
 
 | Doc | Purpose |
 |-----|---------|
-| [PLAN.md](PLAN.md) | Full roadmap, milestones M0–M16 + native engine S0–S14 |
+| [PLAN.md](PLAN.md) | Full roadmap, milestones M0–M16 + native engine S0–S15 |
 | [docs/ENGINE_SELECTION.md](docs/ENGINE_SELECTION.md) | Build-time Swift vs Python engine (M16) |
 | [docs/BATCH_EXPORT.md](docs/BATCH_EXPORT.md) | M14 batch export design |
 | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | M12 benchmarks and baseline methodology (Phase 0) |
 | [docs/ENGINE_PROTOCOL.md](docs/ENGINE_PROTOCOL.md) | NDJSON API |
-| [docs/MANUAL_TEST_CHECKLIST.md](docs/MANUAL_TEST_CHECKLIST.md) | Manual smoke per milestone (M0–M15 and S0–S14) |
+| [docs/MANUAL_TEST_CHECKLIST.md](docs/MANUAL_TEST_CHECKLIST.md) | Manual smoke per milestone (M0–M15 and S0–S15) |
 | [NegPy CLAUDE.md](Vendor/NegPy/CLAUDE.md) | Pipeline, `WorkspaceConfig`, feature pattern |
 | [NegPy docs/PIPELINE.md](Vendor/NegPy/docs/PIPELINE.md) | Stage math (do not copy into NegSwift) |

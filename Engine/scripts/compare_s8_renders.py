@@ -21,7 +21,10 @@ S8_PIN.update(
         "skin_protection": 0.5,
         "saturation": 1.0,
         "sharpen_radius": 1.0,
-        "sharpen_masking": 0.0,
+        "sharpen_masking": 0.1,
+        "chroma_denoise": 2.5,
+        "toe": 0,
+        "shoulder": 0,
     }
 )
 

@@ -4,6 +4,8 @@ Run these after each milestone before moving on. Record date, macOS version, and
 
 **Current app (M0–M15):** fully tested — automated gates and remaining manual rows below are checked. Re-run the [regression smoke](#regression-smoke-any-milestone-after-m4) before a release tag.
 
+**NegPy 0.70 P0** (oracle pin + native default-path parity): **signed off** — automated gates and [human validation](#negpy-070-p0--human-validation) complete. **P1** edit-path parity automated (Oklab sat, knee warp, heal paint gate) — complete [NegPy 0.70 P1](#negpy-070-p1--human-validation) human rows.
+
 Native engine **S0–S14** automated gates are in. **S13a–m** shipped; optional **S13l** and human rows below remain. Record the local ≥16 MP C-41 path in the header before any S look gate. S14 human A/B still needs a named local NEF and ARW.
 
 **Header template:**
@@ -122,7 +124,7 @@ Native-engine RAW ARW (S14): /Users/gacevedo/Downloads/7C_04669.ARW
 
 - [x] Fresh `git clone --recurse-submodules` → `uv sync` → `negswift-engine info` works
 - [x] No sibling `../../NegPy` required for engine to run
-- [x] `Vendor/NegPy` at tag **0.58.0**; `git submodule status` clean
+- [x] `Vendor/NegPy` at tag **0.70.0**; `git submodule status` clean
 - [x] CI workflow checks out submodules and runs engine + Swift unit tests
 - [x] Re-run M9 export smoke — output unchanged from pre-M9b
 
@@ -297,7 +299,7 @@ See [PLAN.md](../PLAN.md) §7 M16 and [ENGINE_SELECTION.md](ENGINE_SELECTION.md)
 
 ---
 
-## Native Swift engine (S0–S14)
+## Native Swift engine (S0–S15)
 
 Swift is the default **app** backend (M16). Parity A/B uses `make compare-*` scripts or a **NegSwift-Python** build on the **same** named scan, then the checks below. Do not fail a vertical for items listed under **Still wrong** in the native-engine plan. Do not compare Swift-at-S4 to Python-at-app-defaults (autos + sharpen on) — that is S5+S8.
 
@@ -431,6 +433,9 @@ Pinned S8 config (both backends): S5 pin plus Lab defaults (`saturation=1`, `sha
 - [x] Preview and export share the same crop
 - [x] Human: holder scan auto-crops; sidecar freeze; preview and export share the same rect
 - [ ] Human: Swift backend, `_DSF8434.RAF` (or another camera-scan RAW with no clipping bed) auto-crops in the same class as Python
+- [x] Rotate 90°, flip, or Fine Rotation on a frozen auto crop re-detects once under the new key and re-freezes it; crop-tool drags keep the stored rect (`AutoCropBackendFlowTests`, `AutoCropSessionFlowTests`)
+- [x] A frozen auto crop saves as `crop_from_auto: true` (no `auto_crop_enabled`, which migrates over it); a manual crop saves `crop_from_auto: false`; Reset Crop writes `crop_rect: null` (`AutoCropSidecarTests`)
+- [ ] Human: auto-cropped holder scan, Fine Rotation ±2° then close the Crop Tool — crop re-fits with no holder wedges; sidecar `crop_detect_key` updates
 - [x] Still wrong: keystone / k1 (unused in lite)
 
 ### S12 — Metal (optional)
@@ -482,7 +487,21 @@ S13a–m (slider reprints + one decode + Accelerate + splash/thumbs + progressiv
 - [x] Human: Swift backend, NEF — orange mask still orange; A/B at app defaults vs Python
 - [x] Human: same for ARW (and any other camera RAW you have)
 - [x] Human: Swift backend, Import Folder of 3+ RAWs — tracked under S13f / S13j (thumbs + first-open), not a closed S14 look gate
+- [ ] Human: Xcode ⌘R (Debug, scheme NegSwift) opens a camera RAW with no `DECODE_FAILED`, and the build log has no `NegSwiftLibRaw built WITHOUT LibRaw` warning (if present: reset package caches — [ENGINE_SELECTION.md](ENGINE_SELECTION.md#libraw-swift-builds))
 - [x] Still wrong: JXL, Coolscan NEF, Noritsu / FFF / Pakon special loaders, demosaic picker, IR sidecars
+
+### S15 — Square First (auto straighten, rotation only)
+
+- [x] Automated: NumPy `default_rng(0)` draws match (`pcg64MatchesNumPyDefaultRngZero`); tilted holder fits undo ±0.8–7° within 0.15° (`FrameSkewTests`)
+- [x] Automated: squares once per arm; own Fine Rotation or Square First off never turns; key gains `|square` (`FrameSkewTests`, `AutoCropBackendFlowTests`)
+- [x] Automated: open and render report the angle; the session freezes `fine_rotation` + `autocrop_squared`; Reset Crop re-arms (`AutoCropSessionFlowTests`)
+- [x] Automated oracle: `make compare-s15` — Swift vs NegPy `squared_geometry` (keystone off), angle Δ ≤ 0.1° on the synthetic tilts
+- [ ] Human: tilted holder scan with no sidecar opens level and cropped; sidecar has `autocrop_square`, `autocrop_squared`, `fine_rotation`
+- [ ] Human: Preferences → turn off **Straighten to film edges**; a new tilted scan stays tilted and still crops
+- [ ] Human: the same scan in desktop NegPy shows the same Fine Rotation (Tilt/Swing stay 0)
+- [x] Automated: on 12 local camera-scan RAFs, 11 match NegPy's trust decision and land within 0.08° (`compare_s15_skew.py --scan …`, report only); `_DSF8434` stays unrotated (NegPy -0.79°) because the lite film box differs
+- [x] Automated: live session on the native backend freezes the squared angle on import, TIFF and RAF (`EngineSessionSquareFirstLiveTests`; RAF via `NEGSWIFT_S14_RAF`)
+- [x] Still wrong: keystone (Tilt/Swing) fit, LSD start angles, NegPy consensus film-box detector, profile-line fallback for frames with no film box, cheap strip thumbs before the first freeze
 
 ---
 
@@ -501,9 +520,79 @@ xcodebuild -scheme NegSwift -configuration Debug -destination 'platform=macOS' \
 
 ---
 
+## NegPy 0.70 P0 — human validation
+
+Validate the oracle pin and native default-path ports (Adobe RGB luma, Shadow Hold, cast rewrite, chroma denoise, sidecar migration). Use scheme **NegSwift** (native). For A/B, open the same scan in **NegPy desktop 0.70** at matching settings, or build **NegSwift-Python** after `make sync`.
+
+**Header for this pass:** fill Date / macOS / NegPy tag `0.70.0` / NegSwift commit / named ≥16 MP C-41 path above.
+
+### Automated (confirm locally)
+
+- [x] `git -C Vendor/NegPy describe --tags` → `0.70.0`
+- [x] `cd Engine && uv run negswift-engine info` → `negpy_version` is `0.70.0`
+- [x] `make compare-s4a compare-s4b compare-s5 compare-s8` — all `ok: true`
+- [x] `make compare-s12` — MetalParityTests green
+- [x] `cd Engine && uv run pytest tests/ -q` — green
+
+### App smoke (native Swift)
+
+- [x] `make build-app` (or Xcode ⌘R, scheme NegSwift) — app launches
+- [x] Import Folder with a real C-41 roll (≥3 frames) — strip thumbs load; selecting a frame paints a positive preview
+- [x] New frame without sidecar: orange-mask C-41 stays **C-41**; true B&W film detects **B&W** (wand re-detect OK)
+- [x] App defaults (autos on): midtones look stable; soft Auto Grade does not crush shadows oddly (Shadow Hold)
+- [x] Cast: a cool/warm cast negative cleans up with Cast Removal at default strength; no wild green/magenta swing vs NegPy 0.70
+- [x] Chroma denoise (default on): color grain softens vs a forced `chroma_denoise: 0` sidecar; B&W mode does not blur luminance grain the same way
+- [x] Density / Grade / Saturation / zone tone / CMY still update the preview; export JPEG of one frame looks like the canvas
+- [x] Quit and reopen — edits restore from `.negpy`
+
+### Sidecar / migration
+
+- [x] Open a **pre-0.70** `.negpy` that had `toe_width` / `shoulder_width` — app loads without error; file re-saves without those keys
+- [x] Same migrated sidecar opens in NegPy desktop 0.70 (lite keys match; no unknown-key storm)
+- [x] Optional: old `narrowband_scan: true` on a C-41 frame migrates to `paper_profile: pakon` (Neutral LUT path may still ignore stock look — expected for P0)
+
+### A/B look (same scan, app defaults)
+
+- [x] Named local C-41 TIFF: NegSwift native vs NegPy 0.70 desktop — density, color cast, and Lab sharpen/denoise feel matched (not pixel-identical; holder edges can differ)
+- [x] Optional: NegSwift vs NegSwift-Python at the same defaults — same check
+- [x] Deferred edit-path items moved to [P1](#negpy-070-p1--human-validation) (automated done; human rows open). Later still: print-stock LUTs, Preflash / Hold Black UI
+
+### Still wrong after P0
+
+- [x] No frame documented where native and NegPy 0.70 disagree badly enough to block P0 (holder/edge MAE spikes remain expected)
+
+---
+
+## NegPy 0.70 P1 — human validation
+
+Edit-path parity after P0: Oklab saturation, Toe/Shoulder `knee_warp`, heal optical paint gate. Use scheme **NegSwift** (native). A/B against NegPy desktop 0.70 or **NegSwift-Python**.
+
+**Header for this pass:** fill Date / macOS / NegPy tag `0.70.0` / NegSwift commit / named scan above.
+
+### Automated
+
+- [x] `make compare-s4a compare-s4b compare-s5 compare-s8 compare-s12` — still green (sat=1 / toe=0 / no-heal defaults); S4b-knee + S8-chroma pins green
+- [x] Native unit tests: PhotoLab Oklab sat, PrintCurve knee warp, HealInpaint paint gate (`make test-native-engine` filters as needed)
+- [x] Saturation ≠ 1 compare pin (S8-chroma) + PhotoLab/MetalParity CPU↔Metal MAE at 0.7 / 1.3 green
+
+### App / look
+
+- [ ] Saturation scrub below and above 1.0 updates preview; skin tones do not shift hue oddly vs NegPy at the same sat
+- [ ] Sidecar with non-zero `toe` / `shoulder` (from NegPy desktop or hand-edit) changes shadow/highlight roll-off vs 0/0; 0/0 matches P0 look
+- [ ] Scratch tool: dense hair/speck under a stroke heals; clean grain under the same stroke stays (optical gate)
+- [ ] Export JPEG of a sat-adjusted + healed frame matches the canvas
+
+### Deferred beyond P1
+
+- [ ] Preflash / Hold Black lite UI
+- [ ] Print-stock LUTs (non-Neutral `paper_profile`)
+- [ ] RAW `user_sat` white-level pin
+
+---
+
 ## Regression smoke (any milestone after M4)
 
-Current app (M0–M15) last passed this list. Re-run before a release tag:
+Current app (M0–M15) last passed this list. Re-run before a release tag (and after the 0.70 P0 human section):
 
 1. Open 3 different formats (TIFF, RAW if available, JPEG scan)
 2. Adjust density + export

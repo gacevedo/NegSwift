@@ -40,9 +40,9 @@ public enum LogNormalization: Sendable {
     public static let analysisGrid = 1024
     public static let baseLumaClip = 0.01
 
-    static let lumaR = 0.2126
-    static let lumaG = 0.7152
-    static let lumaB = 0.0722
+    static let lumaR = ExposureConstants.lumaR
+    static let lumaG = ExposureConstants.lumaG
+    static let lumaB = ExposureConstants.lumaB
     static let colorBoundsBandWidth = 4.0
     static let chromaQuantile = 0.30
     static let chromaCap = 0.29
@@ -217,12 +217,23 @@ public enum LogNormalization: Sendable {
         {
             colorFloors = [shared.0, shared.1, shared.2]
         }
-        let meanLF = (floors[0] + floors[1] + floors[2]) / 3
-        let meanLC = (ceils[0] + ceils[1] + ceils[2]) / 3
-        let meanCF = colorFloors.sorted()[1]
-        let meanCC = colorCeils.sorted()[1]
-        floors = (0..<3).map { meanLF + (colorFloors[$0] - meanCF) }
-        ceils = (0..<3).map { meanLC + (colorCeils[$0] - meanCC) }
+        let spans = (0..<3).map { colorFloors[$0] - colorCeils[$0] }
+        let total = spans[0] + spans[1] + spans[2]
+        if spans.allSatisfy({ $0 * total > 0 }) {
+            // Ratio of sums, so a near-flat channel cannot inflate the shared reach.
+            let reachF = (0..<3).reduce(0.0) { $0 + floors[$1] - colorFloors[$1] } / total
+            let reachC = (0..<3).reduce(0.0) { $0 + ceils[$1] - colorCeils[$1] } / total
+            let shift = (colorCeils[0] + colorCeils[1] + colorCeils[2] - 3 * colorCeils.sorted()[1]) / total
+            floors = (0..<3).map { colorFloors[$0] + (reachF + shift) * spans[$0] }
+            ceils = (0..<3).map { colorCeils[$0] + (reachC + shift) * spans[$0] }
+        } else {
+            let meanLF = (floors[0] + floors[1] + floors[2]) / 3
+            let meanLC = (ceils[0] + ceils[1] + ceils[2]) / 3
+            let meanCF = colorFloors.sorted()[1]
+            let meanCC = colorCeils.sorted()[1]
+            floors = (0..<3).map { meanLF + (colorFloors[$0] - meanCF) }
+            ceils = (0..<3).map { meanLC + (colorCeils[$0] - meanCC) }
+        }
         return LogNegativeBounds(
             floors: (floors[0], floors[1], floors[2]),
             ceils: (ceils[0], ceils[1], ceils[2])
@@ -247,9 +258,10 @@ public enum LogNormalization: Sendable {
         } else {
             vDSP.threshold(pixels, to: eps, with: .clampToThreshold, result: &pixels)
         }
-        var out = [Float](repeating: 0, count: pixels.count)
-        vForce.log10(pixels, result: &out)
-        return LinearRGBBuffer(width: image.width, height: image.height, pixels: out)
+        // Correctly rounded like NegPy `mathf::log10f`: a zero-span channel divides by 1e-6, so one ulp is visible.
+        var wide = vDSP.floatToDouble(pixels)
+        vForce.log10(wide, result: &wide)
+        return LinearRGBBuffer(width: image.width, height: image.height, pixels: vDSP.doubleToFloat(wide))
     }
 
     private static func sortedChannelGrid(_ img: LinearRGBBuffer) -> [[Double]] {

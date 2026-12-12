@@ -27,8 +27,6 @@ public struct PrintConfig: Sendable, Equatable {
     public var autoNormalizeContrast: Bool
     public var toe: Float
     public var shoulder: Float
-    public var toeWidth: Float
-    public var shoulderWidth: Float
     public var shadowDensity: Float
     public var highlightDensity: Float
     public var shadowGrade: Float
@@ -55,6 +53,10 @@ public struct PrintConfig: Sendable, Equatable {
     public var autocropRebateTrim: Float
     /// Extra inset in preview pixels, re-applied every render (not in the detect key).
     public var autocropOffset: Int
+    /// NegPy Square First: a newly armed auto crop fits Fine Rotation to the film edges first.
+    public var autocropSquare: Bool = false
+    /// This arm's squaring has run, found an angle or not.
+    public var autocropSquared: Bool = false
     /// Desktop keystone. Unused in lite; still part of the detect key.
     public var convergeV: Float
     public var convergeH: Float
@@ -73,8 +75,10 @@ public struct PrintConfig: Sendable, Equatable {
     public var sharpen: Float
     /// USM radius in output pixels (NegPy `sharpen_radius`, default 1).
     public var sharpenRadius: Float
-    /// Optional edge mask (NegPy `sharpen_masking`, default 0).
+    /// Optional edge mask (NegPy `sharpen_masking`, default 0.1).
     public var sharpenMasking: Float
+    /// Chroma Denoise radius in preview pixels (NegPy `chroma_denoise`, default 2.5). `0` bypasses.
+    public var chromaDenoise: Float
     /// Source-space painted heals. Baked on decoded linear before geometry.
     public var healStrokes: [HealStroke]
     /// Legacy one-point heals (`manual_dust_spots`).
@@ -96,8 +100,6 @@ public struct PrintConfig: Sendable, Equatable {
         autoNormalizeContrast: Bool = false,
         toe: Float = 0,
         shoulder: Float = 0,
-        toeWidth: Float = 2.5,
-        shoulderWidth: Float = 2.5,
         shadowDensity: Float = 0,
         highlightDensity: Float = 0,
         shadowGrade: Float = 0,
@@ -128,6 +130,7 @@ public struct PrintConfig: Sendable, Equatable {
         sharpen: Float = 0,
         sharpenRadius: Float = 1,
         sharpenMasking: Float = 0,
+        chromaDenoise: Float = PhotoLab.defaultChromaDenoise,
         healStrokes: [HealStroke] = [],
         dustSpots: [HealSpot] = [],
         dustRemove: Bool = false,
@@ -143,8 +146,6 @@ public struct PrintConfig: Sendable, Equatable {
         self.autoNormalizeContrast = autoNormalizeContrast
         self.toe = toe
         self.shoulder = shoulder
-        self.toeWidth = toeWidth
-        self.shoulderWidth = shoulderWidth
         self.shadowDensity = shadowDensity
         self.highlightDensity = highlightDensity
         self.shadowGrade = shadowGrade
@@ -175,6 +176,7 @@ public struct PrintConfig: Sendable, Equatable {
         self.sharpen = sharpen
         self.sharpenRadius = sharpenRadius
         self.sharpenMasking = sharpenMasking
+        self.chromaDenoise = chromaDenoise
         self.healStrokes = healStrokes
         self.dustSpots = dustSpots
         self.dustRemove = dustRemove
@@ -182,37 +184,44 @@ public struct PrintConfig: Sendable, Equatable {
         self.dustSize = dustSize
     }
 
-    /// Pinned S4a/S4b base (autos off, Neutral paper, BPC on, cast 0.5, sliders at 0).
-    public static let s4aPin = PrintConfig()
+    /// Pinned S4a/S4b base (autos off, Neutral paper, BPC on, cast 0.5, Lab/chroma off).
+    public static let s4aPin = PrintConfig(
+        chromaDenoise: 0
+    )
 
     /// S4b MAE: zone density/grade offset, CMY still 0.
     public static let s4bZoneOffset = PrintConfig(
         shadowDensity: -0.4,
         highlightDensity: 0.25,
         shadowGrade: -25,
-        highlightGrade: 20
+        highlightGrade: 20,
+        chromaDenoise: 0
     )
 
     /// S4b MAE: global CMY offset, zone still 0.
     public static let s4bCMYOffset = PrintConfig(
         wbCyan: 0.3,
         wbMagenta: -0.2,
-        wbYellow: 0.5
+        wbYellow: 0.5,
+        chromaDenoise: 0
     )
 
     /// S5 pin: autos on, Lab still off, identity geometry.
     public static let s5Pin = PrintConfig(
         autoExposure: true,
-        autoNormalizeContrast: true
+        autoNormalizeContrast: true,
+        chromaDenoise: 0
     )
 
-    /// S8 pin: app defaults — autos on + Lab (sat 1, skin 0.5, sharpen 0.25 USM).
+    /// S8 pin: app defaults — autos on + Lab (chroma denoise 2.5, sat 1, skin 0.5, sharpen 0.25 USM).
     public static let s8Pin = PrintConfig(
         autoExposure: true,
         autoNormalizeContrast: true,
         saturation: PhotoLab.defaultSaturation,
         skinProtection: PhotoLab.defaultSkinProtection,
-        sharpen: PhotoLab.defaultSharpen
+        sharpen: PhotoLab.defaultSharpen,
+        sharpenMasking: PhotoLab.defaultSharpenMasking,
+        chromaDenoise: PhotoLab.defaultChromaDenoise
     )
 
     public var bpc: Bool { !paperBlack }
@@ -230,8 +239,6 @@ public struct PrintConfig: Sendable, Equatable {
         if let v = Self.boolValue(overrides["auto_normalize_contrast"]) { copy.autoNormalizeContrast = v }
         if let v = Self.floatValue(overrides["toe"]) { copy.toe = v }
         if let v = Self.floatValue(overrides["shoulder"]) { copy.shoulder = v }
-        if let v = Self.floatValue(overrides["toe_width"]) { copy.toeWidth = v }
-        if let v = Self.floatValue(overrides["shoulder_width"]) { copy.shoulderWidth = v }
         if let v = Self.floatValue(overrides["shadow_density"]) { copy.shadowDensity = v }
         if let v = Self.floatValue(overrides["highlight_density"]) { copy.highlightDensity = v }
         if let v = Self.floatValue(overrides["shadow_grade"]) { copy.shadowGrade = v }
@@ -254,6 +261,8 @@ public struct PrintConfig: Sendable, Equatable {
         }
         if let v = Self.floatValue(overrides["autocrop_rebate_trim"]) { copy.autocropRebateTrim = v }
         if let v = Self.intValue(overrides["autocrop_offset"]) { copy.autocropOffset = v }
+        if let v = Self.boolValue(overrides["autocrop_square"]) { copy.autocropSquare = v }
+        if let v = Self.boolValue(overrides["autocrop_squared"]) { copy.autocropSquared = v }
         if let v = Self.floatValue(overrides["converge_v"]) { copy.convergeV = v }
         if let v = Self.floatValue(overrides["converge_h"]) { copy.convergeH = v }
         if let v = Self.intValue(overrides["rotation"]) { copy.rotation = v }
@@ -265,6 +274,7 @@ public struct PrintConfig: Sendable, Equatable {
         if let v = Self.floatValue(overrides["sharpen"]) { copy.sharpen = v }
         if let v = Self.floatValue(overrides["sharpen_radius"]) { copy.sharpenRadius = v }
         if let v = Self.floatValue(overrides["sharpen_masking"]) { copy.sharpenMasking = v }
+        if let v = Self.floatValue(overrides["chroma_denoise"]) { copy.chromaDenoise = v }
         if let v = Self.boolValue(overrides["crop_preview_full"]) { copy.applyPixelCrop = !v }
         if overrides["manual_heal_strokes"] != nil {
             copy.healStrokes = HealStroke.parseList(overrides["manual_heal_strokes"])

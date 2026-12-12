@@ -7,7 +7,7 @@ public struct NeutralAxisRefs: Sendable {
     public var confidence: Double
 }
 
-/// Cast-removal meters from NegPy `normalization.py` (shadow refs + neutral axis).
+/// Cast-removal meters from NegPy `normalization.py` (neutral axis).
 public enum CastMetering: Sendable {
     public static func analysisGrid(
         linear: LinearRGBBuffer,
@@ -17,16 +17,6 @@ public enum CastMetering: Sendable {
         var imgLog = LogNormalization.toLogDensity(linear)
         imgLog = imgLog.applyingAnalysis(buffer: analysisBuffer, rect: analysisRect)
         return LogNormalization.blockMedianGrid(imgLog)
-    }
-
-    public static func shadowRefs(_ grid: LinearRGBBuffer) -> (Double, Double, Double) {
-        let sorted = sortedChannels(grid)
-        let p = ExposureConstants.shadowNeutralPercentile
-        return (
-            LogNormalization.percentileFromSorted(sorted[0], q: p),
-            LogNormalization.percentileFromSorted(sorted[1], q: p),
-            LogNormalization.percentileFromSorted(sorted[2], q: p)
-        )
     }
 
     public static func normalizeRefs(
@@ -47,35 +37,57 @@ public enum CastMetering: Sendable {
         )
     }
 
+    /// Per-channel neutral axis (`meter.rs` `neutral_axis`): foliage/sky cells are dropped, then each
+    /// band's lowest-chroma set gives green's median log plus the median R-G / B-G offsets.
     public static func measureNeutralAxis(
         grid: LinearRGBBuffer,
-        bounds: LogNegativeBounds
+        bounds: LogNegativeBounds,
+        excludeSubjects: Bool = true
     ) -> NeutralAxisRefs? {
-        let norm = LogNormalization.normalizeLogImage(grid, bounds: bounds)
-        let n = grid.width * grid.height
+        let normAll = LogNormalization.normalizeLogImage(grid, bounds: bounds)
+        let total = grid.width * grid.height
+        var nr: [Double] = []
+        var ng: [Double] = []
+        var nb: [Double] = []
+        var logR: [Double] = []
+        var logG: [Double] = []
+        var logB: [Double] = []
+        nr.reserveCapacity(total)
+        ng.reserveCapacity(total)
+        nb.reserveCapacity(total)
+        logR.reserveCapacity(total)
+        logG.reserveCapacity(total)
+        logB.reserveCapacity(total)
+        for i in 0..<total {
+            let r = normAll.pixels[i * 3]
+            let g = normAll.pixels[i * 3 + 1]
+            let b = normAll.pixels[i * 3 + 2]
+            if excludeSubjects, isSubject(r, g, b) {
+                continue
+            }
+            nr.append(Double(r))
+            ng.append(Double(g))
+            nb.append(Double(b))
+            logR.append(Double(grid.pixels[i * 3]))
+            logG.append(Double(grid.pixels[i * 3 + 1]))
+            logB.append(Double(grid.pixels[i * 3 + 2]))
+        }
+        let n = nr.count
         var luma = [Double](repeating: 0, count: n)
         var chroma = [Double](repeating: 0, count: n)
-        var logR = [Double](repeating: 0, count: n)
-        var logG = [Double](repeating: 0, count: n)
-        var logB = [Double](repeating: 0, count: n)
-        var nr = [Double](repeating: 0, count: n)
-        var ng = [Double](repeating: 0, count: n)
-        var nb = [Double](repeating: 0, count: n)
         for i in 0..<n {
-            let r = Double(norm.pixels[i * 3])
-            let g = Double(norm.pixels[i * 3 + 1])
-            let b = Double(norm.pixels[i * 3 + 2])
-            nr[i] = r
-            ng[i] = g
-            nb[i] = b
-            logR[i] = Double(grid.pixels[i * 3])
-            logG[i] = Double(grid.pixels[i * 3 + 1])
-            logB[i] = Double(grid.pixels[i * 3 + 2])
-            luma[i] = ExposureConstants.lumaR * r + ExposureConstants.lumaG * g + ExposureConstants.lumaB * b
-            chroma[i] = rmsChroma(r, g, b)
+            luma[i] = ExposureConstants.lumaR * nr[i] + ExposureConstants.lumaG * ng[i] + ExposureConstants.lumaB * nb[i]
+            chroma[i] = rmsChroma(nr[i], ng[i], nb[i])
         }
 
-        func bandRefs(lo: Double, hi: Double, chromaVals: [Double], cap: Double) -> (refs: (Double, Double, Double), chroma: Double, count: Int)? {
+        struct Band {
+            var refs: (Double, Double, Double)
+            var chroma: Double
+            var count: Int
+            var width: Double
+        }
+
+        func bandRefs(lo: Double, hi: Double, chromaVals: [Double], cap: Double) -> Band? {
             var bandIdx: [Int] = []
             for i in 0..<n where luma[i] >= lo && luma[i] <= hi {
                 bandIdx.append(i)
@@ -95,12 +107,18 @@ public enum CastMetering: Sendable {
             if keep.count < ExposureConstants.neutralAxisMinPixels || near > cap {
                 return nil
             }
+            let green = median(keep.map { logG[$0] })
             let refs = (
-                median(keep.map { logR[$0] }),
-                median(keep.map { logG[$0] }),
-                median(keep.map { logB[$0] })
+                green + median(keep.map { logR[$0] - logG[$0] }),
+                green,
+                green + median(keep.map { logB[$0] - logG[$0] })
             )
-            return (refs, near, keep.count)
+            func widthOf(_ chan: [Double]) -> Double {
+                let off = keep.map { chan[$0] - ng[$0] }.sorted()
+                return LogNormalization.percentileFromSorted(off, q: 90)
+                    - LogNormalization.percentileFromSorted(off, q: 10)
+            }
+            return Band(refs: refs, chroma: near, count: keep.count, width: max(widthOf(nr), widthOf(nb)))
         }
 
         let mb = ExposureConstants.neutralAxisMidBand
@@ -114,53 +132,72 @@ public enum CastMetering: Sendable {
 
         let nm = normalizeRefs(mid1.refs, bounds: bounds)
         let ns = normalizeRefs(sh1.refs, bounds: bounds)
-        var chroma2 = [Double](repeating: 0, count: n)
-        var cr = nr
-        var cb = nb
+        var gains: [(Double, Double)] = [(1, 0), (1, 0), (1, 0)]
         for ch in [0, 2] {
             let uM = ch == 0 ? nm.0 : nm.2
             let uS = ch == 0 ? ns.0 : ns.2
             let du = uM - uS
-            let a: Double
-            let b: Double
             if abs(du) < 1e-6 {
-                a = 1
-                b = nm.1 - uM
+                gains[ch] = (1, nm.1 - uM)
             } else {
-                a = (nm.1 - ns.1) / du
-                b = nm.1 - a * uM
-            }
-            if ch == 0 {
-                for i in 0..<n { cr[i] = a * nr[i] + b }
-            } else {
-                for i in 0..<n { cb[i] = a * nb[i] + b }
+                let a = (nm.1 - ns.1) / du
+                gains[ch] = (a, nm.1 - a * uM)
             }
         }
+        var chroma2 = [Double](repeating: 0, count: n)
         for i in 0..<n {
-            chroma2[i] = rmsChroma(cr[i], ng[i], cb[i])
+            chroma2[i] = rmsChroma(gains[0].0 * nr[i] + gains[0].1, ng[i], gains[2].0 * nb[i] + gains[2].1)
         }
 
-        guard let mid = bandRefs(lo: mb.0, hi: mb.1, chromaVals: chroma2, cap: ExposureConstants.neutralAxisChromaCap),
-              let shadow = bandRefs(lo: sb.0, hi: sb.1, chromaVals: chroma2, cap: ExposureConstants.neutralAxisChromaCap)
+        let cap = ExposureConstants.neutralAxisChromaCap
+        guard let mid = bandRefs(lo: mb.0, hi: mb.1, chromaVals: chroma2, cap: cap),
+              let shadow = bandRefs(lo: sb.0, hi: sb.1, chromaVals: chroma2, cap: cap)
         else {
             return nil
         }
-        let highlight = bandRefs(lo: hb.0, hi: hb.1, chromaVals: chroma2, cap: ExposureConstants.neutralAxisChromaCap)
+        let highlight = bandRefs(lo: hb.0, hi: hb.1, chromaVals: chroma2, cap: cap)
 
-        let cap = ExposureConstants.neutralAxisChromaCap
         let tight = min(max(1 - max(mid.chroma, shadow.chroma) / cap, 0), 1)
         let sizeTerm = Double(mid.count) / (Double(mid.count) + ExposureConstants.neutralAxisConfidenceN0)
         let dm = normalizeRefs(mid.refs, bounds: bounds)
         let ds = normalizeRefs(shadow.refs, bounds: bounds)
         let spread = max(abs((dm.0 - dm.1) - (ds.0 - ds.1)), abs((dm.2 - dm.1) - (ds.2 - ds.1)))
         let agree = 1 - min(max(spread - ExposureConstants.neutralAxisAgreementDeadzone, 0) / ExposureConstants.neutralAxisAgreementScale, 1)
-        let confidence = min(max(tight * sizeTerm * agree, 0), 1)
+        let width = max(mid.width, shadow.width)
+        let single = 1 - min(max(width - ExposureConstants.neutralAxisWidthDeadzone, 0) / ExposureConstants.neutralAxisWidthScale, 1)
+        let confidence = min(max(tight * sizeTerm * agree * single, 0), 1)
         return NeutralAxisRefs(
             midtone: mid.refs,
             shadow: shadow.refs,
             highlight: highlight?.refs,
             confidence: confidence
         )
+    }
+
+    /// Foliage or sky by hue and chroma of the offsets from green (`_subject_cells`).
+    static func isSubject(_ r: Float, _ g: Float, _ b: Float) -> Bool {
+        let dr = r - g
+        let db = b - g
+        let t = (dr + db) / 2
+        let s = (dr - db) / 2
+        let chroma = Float((Double(t) * Double(t) + Double(s) * Double(s)).squareRoot())
+        let subjects: [(Float, Float, Float)] = [
+            (
+                Float(ExposureConstants.neutralAxisFoliageChroma),
+                Float(ExposureConstants.neutralAxisFoliageHue.0),
+                Float(ExposureConstants.neutralAxisFoliageHue.1)
+            ),
+            (
+                Float(ExposureConstants.neutralAxisSkyChroma),
+                Float(ExposureConstants.neutralAxisSkyHue.0),
+                Float(ExposureConstants.neutralAxisSkyHue.1)
+            ),
+        ]
+        if !subjects.contains(where: { chroma > $0.0 }) {
+            return false
+        }
+        let hue = atan2(-s, t) * (180 / Float.pi)
+        return subjects.contains { chroma > $0.0 && hue > $0.1 && hue < $0.2 }
     }
 
     public static func effectiveStrength(_ slider: Double, confidence: Double?) -> Double {
@@ -172,24 +209,6 @@ public enum CastMetering: Sendable {
 
     private static func rmsChroma(_ r: Double, _ g: Double, _ b: Double) -> Double {
         sqrt(((r - g) * (r - g) + (g - b) * (g - b) + (r - b) * (r - b)) / 3)
-    }
-
-    private static func sortedChannels(_ img: LinearRGBBuffer) -> [[Double]] {
-        let n = img.width * img.height
-        var channels = [
-            [Double](repeating: 0, count: n),
-            [Double](repeating: 0, count: n),
-            [Double](repeating: 0, count: n),
-        ]
-        for i in 0..<n {
-            channels[0][i] = Double(img.pixels[i * 3])
-            channels[1][i] = Double(img.pixels[i * 3 + 1])
-            channels[2][i] = Double(img.pixels[i * 3 + 2])
-        }
-        for ch in 0..<3 {
-            channels[ch].sort()
-        }
-        return channels
     }
 
     private static func median(_ values: [Double]) -> Double {

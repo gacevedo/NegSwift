@@ -10,16 +10,18 @@ public enum HealInpaint: Sendable {
     public static let writeLo: Float = 0.40
     public static let fillTau: Float = 0.15
     public static let fillScales: [Int] = [9, 5, 3]
-    public static let manualZHi: Float = 8
+    /// NegPy `_PAINT_Z`: seed bar for optical marks under a painted stroke.
+    public static let paintZ: Float = 5
+    /// NegPy `_PAINT_SIZE_MAX`: cap on detector window (px at ``healSizeRef``).
+    public static let paintSizeMax: Float = 16
     public static let manualZGrow: Float = 2
     public static let manualZGrowFrac: Float = 0.25
-    public static let manualZMin: Float = 5
-    public static let manualWinFactor: Float = 3
+    /// NegPy `_MANUAL_RIM_PX`.
     public static let manualRimPx: Float = 1.5
     public static let detectPadPx: Float = 2.5
-    public static let lumaR: Float = 0.2126
-    public static let lumaG: Float = 0.7152
-    public static let lumaB: Float = 0.0722
+    public static let lumaR = Float(ExposureConstants.lumaR)
+    public static let lumaG = Float(ExposureConstants.lumaG)
+    public static let lumaB = Float(ExposureConstants.lumaB)
 
     public static func bake(
         _ image: LinearRGBBuffer,
@@ -41,7 +43,8 @@ public enum HealInpaint: Sendable {
         Double(diameterPx) * Double(healSizeRef) / Double(max(width, height))
     }
 
-    /// Painted capsule is a search area: only local density outliers are repaired.
+    /// Painted capsule is a search area (NegPy `paint_to_score`): only optical marks
+    /// under the stroke are repaired. Dense dust and bright scratches both count.
     public static func strokesToScore(
         _ image: LinearRGBBuffer,
         strokes: [HealStroke],
@@ -55,6 +58,7 @@ public enum HealInpaint: Sendable {
         let h = image.height
         var score = [Float](repeating: 1, count: w * h)
         let scale = Float(max(w, h)) / healSizeRef
+        let film = filmScale(width: w, height: h)
         var touched = false
         let density = densityPlane(image)
 
@@ -66,8 +70,10 @@ public enum HealInpaint: Sendable {
             }
             guard !chain.isEmpty else { continue }
 
-            let win = (Int(max(3, radius * manualWinFactor)) * 2) + 1
-            let pad = Int(radius) + win
+            // NegPy: detector footprint follows the brush but caps at `_PAINT_SIZE_MAX`.
+            let base = max(1, min(2 * radius, paintSizeMax * film))
+            let win = (Int(max(3, base * 3)) * 2) + 1
+            let pad = Int(radius) + win / 2 + 1
             let xs = chain.map(\.0)
             let ys = chain.map(\.1)
             let x0 = max(0, Int(xs.min()!) - pad)
@@ -89,45 +95,41 @@ public enum HealInpaint: Sendable {
                     crop[y * cw + x] = density[(y0 + y) * w + (x0 + x)]
                 }
             }
-            let localMean = boxBlur(crop, width: cw, height: ch, ksize: win)
-            var highpass = [Float](repeating: 0, count: cw * ch)
+            // Density (dark dust) and inverted density (bright scratch / lost emulsion).
+            var inverted = [Float](repeating: 0, count: crop.count)
             for i in 0..<crop.count {
-                highpass[i] = crop[i] - localMean[i]
+                inverted[i] = -crop[i]
             }
-            let detail = boxBlur(highpass, width: cw, height: ch, ksize: 3)
-            var absDetail = [Float](repeating: 0, count: detail.count)
-            for i in 0..<detail.count {
-                absDetail[i] = abs(detail[i])
-            }
-            let sigma = max(median(absDetail) / 0.6745, 1e-9)
-            var z = [Float](repeating: 0, count: detail.count)
-            for i in 0..<detail.count {
-                z[i] = absDetail[i] / sigma
+            var marks = [Bool](repeating: false, count: cover.count)
+            for side in [crop, inverted] {
+                paintGateMarks(
+                    side,
+                    cover: cover,
+                    width: cw,
+                    height: ch,
+                    win: win,
+                    into: &marks
+                )
             }
 
-            var peak: Float = 0
-            for i in 0..<cover.count where cover[i] != 0 {
-                peak = max(peak, z[i])
-            }
-            if peak < manualZMin { continue }
-            let hi = peak >= manualZHi ? manualZHi : peak * 0.9
-            let lo = max(manualZGrow, hi * manualZGrowFrac)
-            var strong = [Bool](repeating: false, count: cover.count)
-            var grow = [UInt8](repeating: 0, count: cover.count)
-            var hasStrong = false
-            for i in 0..<cover.count where cover[i] != 0 {
-                if z[i] >= hi {
-                    strong[i] = true
-                    hasStrong = true
-                }
-                if z[i] >= lo {
-                    grow[i] = 1
+            let span = max(
+                (xs.max() ?? 0) - (xs.min() ?? 0),
+                (ys.max() ?? 0) - (ys.min() ?? 0)
+            )
+            if !marks.contains(true) {
+                // Short click with nothing found: take the brush footprint (NegPy).
+                // A drag that finds nothing leaves clean grain alone.
+                if span > radius { continue }
+                for i in 0..<cover.count where cover[i] != 0 {
+                    marks[i] = true
                 }
             }
-            if !hasStrong { continue }
 
-            let keep = seededComponents(grow, strong: strong, width: cw, height: ch)
-            let padPx = detectPadPx * filmScale(width: w, height: h)
+            var keep = [UInt8](repeating: 0, count: marks.count)
+            for i in 0..<marks.count where marks[i] {
+                keep[i] = 1
+            }
+            let padPx = detectPadPx * film
             var region = maskToScore(keep, width: cw, height: ch, padPx: padPx)
             let coverDist = distanceTransform(cover, width: cw, height: ch)
             for i in 0..<region.count {
@@ -143,6 +145,50 @@ public enum HealInpaint: Sendable {
             touched = true
         }
         return touched ? score : nil
+    }
+
+    /// Local-MAD z-score seeds under the stroke cover (NegPy paint gate at `_PAINT_Z`).
+    private static func paintGateMarks(
+        _ plane: [Float],
+        cover: [UInt8],
+        width: Int,
+        height: Int,
+        win: Int,
+        into marks: inout [Bool]
+    ) {
+        let localMean = boxBlur(plane, width: width, height: height, ksize: win)
+        var highpass = [Float](repeating: 0, count: plane.count)
+        for i in 0..<plane.count {
+            highpass[i] = plane[i] - localMean[i]
+        }
+        let detail = boxBlur(highpass, width: width, height: height, ksize: 3)
+        var absDetail = [Float](repeating: 0, count: detail.count)
+        for i in 0..<detail.count {
+            absDetail[i] = abs(detail[i])
+        }
+        let sigma = max(median(absDetail) / 0.6745, 1e-9)
+        let hi = paintZ
+        let lo = max(manualZGrow, hi * manualZGrowFrac)
+        var strong = [Bool](repeating: false, count: cover.count)
+        var grow = [UInt8](repeating: 0, count: cover.count)
+        var hasStrong = false
+        for i in 0..<cover.count where cover[i] != 0 {
+            let z = absDetail[i] / sigma
+            // Prefer positive excess on this plane (dust on density, scratch on inverted).
+            if detail[i] <= 0 { continue }
+            if z >= hi {
+                strong[i] = true
+                hasStrong = true
+            }
+            if z >= lo {
+                grow[i] = 1
+            }
+        }
+        guard hasStrong else { return }
+        let keep = seededComponents(grow, strong: strong, width: width, height: height)
+        for i in 0..<keep.count where keep[i] != 0 {
+            marks[i] = true
+        }
     }
 
     public static func applyScoreRepair(_ image: LinearRGBBuffer, score: [Float]) -> LinearRGBBuffer {

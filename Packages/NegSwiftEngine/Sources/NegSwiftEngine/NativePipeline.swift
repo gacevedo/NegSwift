@@ -318,6 +318,8 @@ public struct NativePipeline: Sendable {
                 reprint.cropFromAuto = cached.armed.config.cropFromAuto
                 reprint.autoCropEnabled = cached.armed.config.autoCropEnabled
             }
+            reprint.fineRotation = cached.armed.config.fineRotation
+            reprint.autocropSquared = cached.armed.config.autocropSquared
             armed = AutocropArmedResult(config: reprint, resolved: cached.armed.resolved)
             oriented = cached.oriented
             mode = cached.processMode
@@ -479,7 +481,12 @@ public struct NativePipeline: Sendable {
             PhotometricPrint.apply(normalized: normalized, params: params)
         }
         printed = PipelineStats.measure(.print) {
-            PhotoLab.process(printed, config: printConfig)
+            PhotoLab.process(
+                printed,
+                config: printConfig,
+                mono: mode == .bwNegative,
+                scaleFactor: PhotoLab.renderScaleFactor(width: oriented.width, height: oriented.height)
+            )
         }
         if printConfig.applyPixelCrop, let crop = printConfig.cropRect {
             printed = applyStoredCrop(printed, rect: crop, offsetPx: printConfig.autocropOffset)

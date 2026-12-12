@@ -48,6 +48,8 @@ void negswift_raw_free_thumb(NegSwiftRawThumb *thumb) {
 
 #ifndef NEGSWIFT_HAS_LIBRAW
 
+#warning "NegSwiftLibRaw built WITHOUT LibRaw - camera RAW disabled. If LibRaw is installed, reset package caches (Xcode: File > Packages > Reset Package Caches)."
+
 int negswift_raw_probe(const char *path, int *width, int *height, int *orientation) {
     (void)path;
     if (width) {

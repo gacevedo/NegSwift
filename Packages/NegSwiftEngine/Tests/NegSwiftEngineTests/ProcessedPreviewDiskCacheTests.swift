@@ -73,7 +73,7 @@ struct ProcessedPreviewDiskCacheTests {
         #expect(reopened.meanAbsoluteError(against: fresh) == 0)
     }
 
-    @Test func sidecarChangeInvalidatesDiskCache() throws {
+    @Test func lookSliderChangeMissesDiskCache() throws {
         let root = try makeCacheRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         NativePipeline.configureDiskPreviewCache(rootDirectory: root)
@@ -81,31 +81,46 @@ struct ProcessedPreviewDiskCacheTests {
 
         let url = try writeOrangeMaskTIFF(width: 56, height: 36)
         defer { try? FileManager.default.removeItem(at: url) }
-        let sidecar = SidecarStore.url(forScanPath: url.path)
-        defer { try? FileManager.default.removeItem(at: sidecar) }
 
         NativePipeline.resetWorkingSets()
         let pipeline = NativePipeline(pixelBackend: .cpu)
-        _ = try pipeline.renderPrint(
+        let base = try pipeline.renderPrintDetailed(
             path: url.path,
             longEdgePx: 64,
             processMode: .colorNegative,
             config: .s8Pin
         )
+        #expect(!base.reusedDiskCache)
 
-        var edited = PrintConfig.s8Pin
-        edited.density = 1.05
-        _ = try SidecarStore.save(path: url.path, overrides: ["density": edited.density])
-
-        NativePipeline.resetWorkingSets()
-        let afterSidecar = try pipeline.renderPrintDetailed(
+        var denser = PrintConfig.s8Pin
+        denser.density = 1.5
+        let afterDensity = try pipeline.renderPrintDetailed(
             path: url.path,
             longEdgePx: 64,
             processMode: .colorNegative,
-            config: edited
+            config: denser
         )
-        #expect(!afterSidecar.reusedDiskCache)
-        #expect(PipelineStats.snapshot().decode == 1)
+        #expect(!afterDensity.reusedDiskCache)
+        #expect(base.buffer.meanAbsoluteError(against: afterDensity.buffer) > 0.001)
+
+        var harder = PrintConfig.s8Pin
+        harder.grade = 160
+        let afterGrade = try pipeline.renderPrintDetailed(
+            path: url.path,
+            longEdgePx: 64,
+            processMode: .colorNegative,
+            config: harder
+        )
+        #expect(!afterGrade.reusedDiskCache)
+        #expect(base.buffer.meanAbsoluteError(against: afterGrade.buffer) > 0.0001)
+
+        let hit = try pipeline.renderPrintDetailed(
+            path: url.path,
+            longEdgePx: 64,
+            processMode: .colorNegative,
+            config: denser
+        )
+        #expect(hit.reusedDiskCache)
     }
 
     @Test func cropPreviewFullDoesNotSatisfyAppliedCropLookup() throws {

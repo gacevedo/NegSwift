@@ -87,6 +87,8 @@ struct MetalParityTests {
         defer { try? FileManager.default.removeItem(at: url) }
         var chroma = PrintConfig.s8Pin
         chroma.saturation = 1.3
+        var desat = PrintConfig.s8Pin
+        desat.saturation = 0.7
         let zone = PrintConfig.s4bZoneOffset
         let cpuPipe = NativePipeline()
         let gpuPipe = NativePipeline(pixelBackend: .metal)
@@ -103,6 +105,19 @@ struct MetalParityTests {
             config: chroma
         )
         #expect(gpuChroma.meanAbsoluteError(against: cpuChroma) < Self.pipelineMAE)
+        let cpuDesat = try cpuPipe.renderPrint(
+            path: url.path,
+            longEdgePx: nil,
+            processMode: .colorNegative,
+            config: desat
+        )
+        let gpuDesat = try gpuPipe.renderPrint(
+            path: url.path,
+            longEdgePx: nil,
+            processMode: .colorNegative,
+            config: desat
+        )
+        #expect(gpuDesat.meanAbsoluteError(against: cpuDesat) < Self.pipelineMAE)
 
         let cpuZone = try cpuPipe.renderPrint(
             path: url.path,

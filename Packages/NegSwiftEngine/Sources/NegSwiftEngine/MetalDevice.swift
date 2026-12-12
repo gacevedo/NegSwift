@@ -48,6 +48,9 @@ public enum MetalDevice: Sendable {
         let labSharpenH: MTLComputePipelineState
         let labSharpenV: MTLComputePipelineState
         let labApply: MTLComputePipelineState
+        let chromaLowpassH: MTLComputePipelineState
+        let chromaLowpassV: MTLComputePipelineState
+        let chromaApply: MTLComputePipelineState
         let outputEncode: MTLComputePipelineState
         let geometry: MTLComputePipelineState
         let present: MTLComputePipelineState
@@ -98,6 +101,9 @@ public enum MetalDevice: Sendable {
                   let labSharpenH = pipeline("lab_sharpen_h"),
                   let labSharpenV = pipeline("lab_sharpen_v"),
                   let labApply = pipeline("lab_apply"),
+                  let chromaLowpassH = pipeline("chroma_lowpass_h"),
+                  let chromaLowpassV = pipeline("chroma_lowpass_v"),
+                  let chromaApply = pipeline("chroma_apply"),
                   let outputEncode = pipeline("output_encode"),
                   let geometry = pipeline("geometry_main"),
                   let present = pipeline("present_main"),
@@ -126,6 +132,9 @@ public enum MetalDevice: Sendable {
                 labSharpenH: labSharpenH,
                 labSharpenV: labSharpenV,
                 labApply: labApply,
+                chromaLowpassH: chromaLowpassH,
+                chromaLowpassV: chromaLowpassV,
+                chromaApply: chromaApply,
                 outputEncode: outputEncode,
                 geometry: geometry,
                 present: present,
@@ -155,6 +164,9 @@ public enum MetalDevice: Sendable {
             labSharpenH: MTLComputePipelineState,
             labSharpenV: MTLComputePipelineState,
             labApply: MTLComputePipelineState,
+            chromaLowpassH: MTLComputePipelineState,
+            chromaLowpassV: MTLComputePipelineState,
+            chromaApply: MTLComputePipelineState,
             outputEncode: MTLComputePipelineState,
             geometry: MTLComputePipelineState,
             present: MTLComputePipelineState,
@@ -181,6 +193,9 @@ public enum MetalDevice: Sendable {
             self.labSharpenH = labSharpenH
             self.labSharpenV = labSharpenV
             self.labApply = labApply
+            self.chromaLowpassH = chromaLowpassH
+            self.chromaLowpassV = chromaLowpassV
+            self.chromaApply = chromaApply
             self.outputEncode = outputEncode
             self.geometry = geometry
             self.present = present
@@ -215,16 +230,21 @@ public enum MetalDevice: Sendable {
                 guard let source = kernelSource() else { return nil }
                 return try? device.makeLibrary(source: source, options: nil)
             }
+            // SwiftPM may emit either LiteKernels.metallib or a merged default.metallib.
             let metallibURLs = [
+                Bundle.module.url(forResource: "default", withExtension: "metallib"),
                 Bundle.module.url(forResource: "LiteKernels", withExtension: "metallib"),
                 Bundle.module.url(forResource: "LiteKernels", withExtension: "metallib", subdirectory: "Metal"),
             ]
             for url in metallibURLs {
                 if let url, let library = try? device.makeLibrary(URL: url) {
-                    if library.makeFunction(name: "dust_erode_rgb_main") != nil {
+                    // Accept only a metallib that still exports the current entry points.
+                    if library.makeFunction(name: "dust_erode_rgb_main") != nil,
+                       library.makeFunction(name: "chroma_apply") != nil
+                    {
                         return (library, true)
                     }
-                    // Precompiled metallib predates S13l dust kernels — compile from source.
+                    // Stale metallib (pre-dust or pre-chroma) — compile from source.
                     if let live = sourceLibrary() {
                         return (live, false)
                     }

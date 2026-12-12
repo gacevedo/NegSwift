@@ -64,6 +64,7 @@ enum AppPreferencesStorage {
         static let preferGPU = "negSwift.preferences.preferGPU"
         static let autodetectProcessMode = "negSwift.preferences.autodetectProcessMode"
         static let autoCropEnabled = "negSwift.preferences.autoCropEnabled"
+        static let autoStraightenEnabled = "negSwift.preferences.autoStraightenEnabled"
         static let opticalDustRemovalEnabled = "negSwift.preferences.opticalDustRemovalEnabled"
         static let opticalDustThreshold = "negSwift.preferences.opticalDustThreshold"
         static let opticalDustSize = "negSwift.preferences.opticalDustSize"
@@ -71,15 +72,28 @@ enum AppPreferencesStorage {
         static let customUserDataPath = "negSwift.preferences.customUserDataPath"
     }
 
-    private static var defaults: UserDefaults {
+    /// UI tests pass an isolated suite so saved prefs and sidebar state on the machine do not leak in.
+    /// A unit-test host gets its own suite, so tests never write the user's preferences.
+    static var defaults: UserDefaults {
         if let suite = ProcessInfo.processInfo.environment["NEGSWIFT_UI_TEST_DEFAULTS_SUITE"],
            !suite.isEmpty,
            let suiteDefaults = UserDefaults(suiteName: suite)
         {
             return suiteDefaults
         }
+        if let unitTestDefaults {
+            return unitTestDefaults
+        }
         return UserDefaults.standard
     }
+
+    private static let unitTestDefaults: UserDefaults? = {
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil else { return nil }
+        let name = "com.gabrielacevedo.NegSwift.unit-tests"
+        let suite = UserDefaults(suiteName: name)
+        suite?.removePersistentDomain(forName: name)
+        return suite
+    }()
 
     /// One-time migration from pre-merge `negSwift.prefs.*` keys (string quality, `useGPU`).
     static func migrateLegacyPreferencesIfNeeded() {
@@ -171,6 +185,17 @@ enum AppPreferencesStorage {
 
     static func setAutoCropEnabled(_ value: Bool) {
         defaults.set(value, forKey: Key.autoCropEnabled)
+    }
+
+    static func autoStraightenEnabled() -> Bool {
+        if defaults.object(forKey: Key.autoStraightenEnabled) == nil {
+            return true
+        }
+        return defaults.bool(forKey: Key.autoStraightenEnabled)
+    }
+
+    static func setAutoStraightenEnabled(_ value: Bool) {
+        defaults.set(value, forKey: Key.autoStraightenEnabled)
     }
 
     static func opticalDustRemovalEnabled() -> Bool {
@@ -313,6 +338,15 @@ final class AppPreferences {
         }
     }
 
+    /// NegPy Square First on new scans: level the frame to its film edges before auto crop.
+    var autoStraightenEnabled: Bool {
+        didSet {
+            guard autoStraightenEnabled != oldValue else { return }
+            AppPreferencesStorage.setAutoStraightenEnabled(autoStraightenEnabled)
+            onPreviewSettingsChanged?()
+        }
+    }
+
     var opticalDustRemovalEnabled: Bool {
         didSet {
             guard opticalDustRemovalEnabled != oldValue else { return }
@@ -363,6 +397,7 @@ final class AppPreferences {
         preferGPU = AppPreferencesStorage.preferGPU()
         autodetectProcessMode = AppPreferencesStorage.autodetectProcessMode()
         autoCropEnabled = AppPreferencesStorage.autoCropEnabled()
+        autoStraightenEnabled = AppPreferencesStorage.autoStraightenEnabled()
         opticalDustRemovalEnabled = AppPreferencesStorage.opticalDustRemovalEnabled()
         opticalDustThreshold = AppPreferencesStorage.opticalDustThreshold()
         opticalDustSize = AppPreferencesStorage.opticalDustSize()

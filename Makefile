@@ -1,6 +1,6 @@
 .PHONY: sync lint format test test-engine test-swift test-native-engine \
 	compare-engines compare-linear-decode compare-s4a compare-s4b compare-s5 compare-s6 \
-	compare-s8 compare-s9 compare-s9-target compare-s10b compare-s11 compare-s12 compare-s13 compare-s14 \
+	compare-s8 compare-s9 compare-s9-target compare-s10b compare-s11 compare-s12 compare-s15 compare-s13 compare-s14 \
 	compare-s13l-dust \
 	test-s7-stdio test-s9-stdio test-s10a-stdio test-s10b-stdio test-s11-stdio bench-engine bench-native \
 	build-app build-app-python build-release bundle-libraw-in-release-app \
@@ -41,7 +41,7 @@ test-swift:
 	cd App && xcodebuild -scheme NegSwift -configuration Debug -destination 'platform=macOS' test -quiet
 
 test-native-engine:
-	cd Packages/NegSwiftEngine && swift test
+	cd Packages/NegSwiftEngine && swift test --no-parallel
 	cd Packages/NegSwiftEngine && swift build
 
 compare-engines: sync
@@ -96,6 +96,9 @@ test-s10b-stdio: test-native-engine
 
 compare-s11: sync
 	cd Engine && uv run python scripts/compare_s11_renders.py
+
+compare-s15: sync
+	cd Engine && uv run python scripts/compare_s15_skew.py
 
 # S11: autocrop detect-once against Swift serve --stdio.
 test-s11-stdio: test-native-engine

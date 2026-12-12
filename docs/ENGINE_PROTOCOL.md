@@ -57,7 +57,7 @@ Error:
 ```json
 {
   "negswift_version": "0.1.0",
-  "negpy_version": "0.58.0",
+  "negpy_version": "0.70.0",
   "python": "3.13.2",
   "gpu_backend": "METAL",
   "gpu_available": true
@@ -93,9 +93,13 @@ Optional `config` — flat edit overrides used to decide whether armed auto-crop
   "splash_height": 1066,
   "splash_jpeg_base64": "/9j/4AAQ...",
   "suggested_crop_rect": [0.05, 0.04, 0.99, 0.98],
-  "crop_detect_key": "..."
+  "crop_detect_key": "...",
+  "suggested_fine_rotation": -1.85,
+  "autocrop_squared": true
 }
 ```
+
+`suggested_fine_rotation` / `autocrop_squared` (Swift backend, S15): set when the open config has `autocrop_square` (Square First) on and no skew of its own. `autocrop_squared` means the fit ran for this arm; `suggested_fine_rotation` is present only when the film edges were trusted. The client freezes both with the rect.
 
 `splash_*` and `suggested_crop_rect` / `crop_detect_key` are omitted when unavailable. The Swift backend returns `splash_*` from a LibRaw embedded JPEG (or the TIFF preview page when the thumb is BITMAP); raster TIFF/JPEG have no splash.
 
@@ -220,6 +224,8 @@ Canvas preview uses the fast `PreviewManager` + `run_pipeline` path (NegPy deskt
   }
 }
 ```
+
+Armed auto crop adds `autocrop_resolved_rect` / `autocrop_resolved_key` to `metrics` when this render detected a rect. With Square First (S15) it can also add `autocrop_resolved_fine_rotation` and `autocrop_squared` (same meaning as on `open`). The client freezes them only when the frame's geometry has not changed since the request.
 
 Future: `rgba_base64` + dimensions, or shared memory handle for zero-copy Metal upload.
 

@@ -99,10 +99,38 @@ final class ReprintCache: @unchecked Sendable {
             config.autocropRatio,
             config.autocropMode,
             "\(config.autocropRebateTrim)",
+            config.autocropSquare ? "1" : "0",
+            config.autocropSquared ? "1" : "0",
             "\(config.convergeV)",
             "\(config.convergeH)",
             "\(config.castRemovalStrength)",
             processMode?.rawValue ?? "auto",
+        ].joined(separator: "|")
+    }
+
+    /// Look sliders that change final pixels but not metering (reprint reuses ``analysisKey``).
+    /// Disk preview cache must include this or density/grade edits return a stale encode.
+    static func lookKey(_ config: PrintConfig) -> String {
+        [
+            "\(config.density)",
+            "\(config.grade)",
+            "\(config.toe)",
+            "\(config.shoulder)",
+            "\(config.shadowDensity)",
+            "\(config.highlightDensity)",
+            "\(config.shadowGrade)",
+            "\(config.highlightGrade)",
+            "\(config.wbCyan)",
+            "\(config.wbMagenta)",
+            "\(config.wbYellow)",
+            config.paperBlack ? "1" : "0",
+            config.paperDmin ? "1" : "0",
+            "\(config.saturation)",
+            "\(config.skinProtection)",
+            "\(config.sharpen)",
+            "\(config.sharpenRadius)",
+            "\(config.sharpenMasking)",
+            "\(config.chromaDenoise)",
         ].joined(separator: "|")
     }
 

@@ -14,7 +14,6 @@ public enum PhotometricPrint: Sendable {
     public struct MeteringAnalysis: Sendable {
         public var lumRange: Double?
         public var strength: Double
-        public var shadowNorm: (Double, Double, Double)?
         public var axis: NeutralAxisRefs?
         public var meteredAnchor: Double?
         public var texturalRange: Double?
@@ -24,7 +23,6 @@ public enum PhotometricPrint: Sendable {
         public init(
             lumRange: Double? = nil,
             strength: Double = 0,
-            shadowNorm: (Double, Double, Double)? = nil,
             axis: NeutralAxisRefs? = nil,
             meteredAnchor: Double? = nil,
             texturalRange: Double? = nil,
@@ -33,7 +31,6 @@ public enum PhotometricPrint: Sendable {
         ) {
             self.lumRange = lumRange
             self.strength = strength
-            self.shadowNorm = shadowNorm
             self.axis = axis
             self.meteredAnchor = meteredAnchor
             self.texturalRange = texturalRange
@@ -49,9 +46,11 @@ public enum PhotometricPrint: Sendable {
         public var slopes: (Double, Double, Double)
         public var curvatures: (Double, Double, Double)
         public var toe: Double
-        public var toeWidth: Double
         public var shoulder: Double
-        public var shoulderWidth: Double
+        /// NegPy knee_warp stretch (`2.5^toe`); 1 is identity.
+        public var toeStretch: Double
+        /// NegPy knee_warp stretch (`1.9^shoulder`); 1 is identity.
+        public var shoulderStretch: Double
         public var dMin: Double
         public var bpc: Bool
         public var shadowDensity: Double
@@ -97,23 +96,18 @@ public enum PhotometricPrint: Sendable {
             analysisRect: region.rect
         )
         var strength = Double(config.castRemovalStrength)
-        var shadowNorm: (Double, Double, Double)?
         var axis: NeutralAxisRefs?
         if processMode != .bwNegative, strength > 0 {
-            let refs = CastMetering.shadowRefs(grid)
-            shadowNorm = CastMetering.normalizeRefs(refs, bounds: bounds)
             axis = CastMetering.measureNeutralAxis(grid: grid, bounds: bounds)
             strength = CastMetering.effectiveStrength(strength, confidence: axis?.confidence)
         }
         if processMode == .bwNegative {
             strength = 0
-            shadowNorm = nil
             axis = nil
         }
         return MeteringAnalysis(
             lumRange: PrintCurve.luminanceDensityRange(bounds),
             strength: strength,
-            shadowNorm: shadowNorm,
             axis: axis,
             meteredAnchor: config.autoExposure
                 ? ExposureMetering.measureAnchorFromLog(grid, bounds: bounds)
@@ -148,7 +142,6 @@ public enum PhotometricPrint: Sendable {
             density: Double(config.density),
             lumRange: meters.lumRange,
             strength: meters.strength,
-            shadowRefsNorm: meters.shadowNorm,
             axis: meters.axis,
             bounds: bounds,
             dMin: config.dMin,
@@ -157,7 +150,7 @@ public enum PhotometricPrint: Sendable {
             anchor: meters.meteredAnchor,
             shadowPoint: meters.shadowPoint
         )
-        let (toeEff, shEff) = PrintCurve.gradeCoupledShape(
+        let knees = PrintCurve.printKnees(
             slopeG: params.slopes.1,
             toe: Double(config.toe),
             shoulder: Double(config.shoulder)
@@ -167,7 +160,8 @@ public enum PhotometricPrint: Sendable {
             shadowGrade: Double(config.shadowGrade),
             highlightGrade: Double(config.highlightGrade)
         )
-        let highlightHold: Double
+        var highlightHold = 0.0
+        var shadowHold = 0.0
         if config.autoNormalizeContrast, let highlightPoint = meters.highlightPoint {
             highlightHold = PrintCurve.highlightHoldOffset(
                 slope: params.slopes.1,
@@ -175,21 +169,27 @@ public enum PhotometricPrint: Sendable {
                 highlightPoint: highlightPoint,
                 dMin: config.dMin
             )
-        } else {
-            highlightHold = 0
+        }
+        if config.autoNormalizeContrast, let shadowPoint = meters.shadowPoint {
+            shadowHold = PrintCurve.shadowHoldOffset(
+                slope: params.slopes.1,
+                pivot: params.pivots.1,
+                shadowPoint: shadowPoint,
+                dMin: config.dMin
+            )
         }
         return PixelParams(
             processMode: processMode,
             pivots: params.pivots,
             slopes: params.slopes,
             curvatures: params.curvatures,
-            toe: toeEff,
-            toeWidth: Double(config.toeWidth),
-            shoulder: shEff,
-            shoulderWidth: Double(config.shoulderWidth),
+            toe: knees.toeHeight,
+            shoulder: knees.shoulderHeight,
+            toeStretch: knees.toeStretch,
+            shoulderStretch: knees.shoulderStretch,
             dMin: config.dMin,
             bpc: config.bpc,
-            shadowDensity: Double(config.shadowDensity),
+            shadowDensity: Double(config.shadowDensity) + shadowHold,
             highlightDensity: Double(config.highlightDensity) + highlightHold,
             shadowGradeDeltas: sg,
             highlightGradeDeltas: hg,
@@ -220,7 +220,7 @@ public enum PhotometricPrint: Sendable {
     public static func apply(normalized: LinearRGBBuffer, params: PixelParams) -> LinearRGBBuffer {
         var image = normalized
         if params.processMode == .bwNegative {
-            image = collapseToLuma(image)
+            image = collapse(image, weights: ExposureConstants.bwCollapseWeights)
         }
         var printed = PrintCurve.apply(
             image,
@@ -228,9 +228,9 @@ public enum PhotometricPrint: Sendable {
             slopes: params.slopes,
             curvatures: params.curvatures,
             toe: params.toe,
-            toeWidth: params.toeWidth,
             shoulder: params.shoulder,
-            shoulderWidth: params.shoulderWidth,
+            toeStretch: params.toeStretch,
+            shoulderStretch: params.shoulderStretch,
             dMin: params.dMin,
             midtoneGamma: ExposureConstants.paperMidtoneGamma,
             bpc: params.bpc,
@@ -241,7 +241,10 @@ public enum PhotometricPrint: Sendable {
             cmyOffsets: params.cmyOffsets
         )
         if params.processMode == .bwNegative {
-            printed = collapseToLuma(printed)
+            printed = collapse(
+                printed,
+                weights: (ExposureConstants.lumaR, ExposureConstants.lumaG, ExposureConstants.lumaB)
+            )
         }
         return printed
     }
@@ -251,7 +254,6 @@ public enum PhotometricPrint: Sendable {
         density: Double,
         lumRange: Double?,
         strength: Double,
-        shadowRefsNorm: (Double, Double, Double)?,
         axis: NeutralAxisRefs?,
         bounds: LogNegativeBounds,
         dMin: Double,
@@ -260,25 +262,15 @@ public enum PhotometricPrint: Sendable {
         anchor: Double? = nil,
         shadowPoint: Double? = nil
     ) -> CurveParams {
-        let rEff = PrintCurve.effectiveGradeRange(
+        let baseSlope = PrintCurve.autoBaseSlope(
+            grade: grade,
             autoNormalizeContrast: autoNormalizeContrast,
-            floorCeilRange: lumRange,
-            texturalRange: texturalRange
+            lumRange: lumRange,
+            texturalRange: texturalRange,
+            shadowPoint: shadowPoint,
+            anchor: anchor,
+            dMin: dMin
         )
-        var baseSlope = PrintCurve.gradeToSlope(grade, densityRange: rEff)
-        if autoNormalizeContrast, let shadowPoint {
-            let ref = anchor ?? ExposureConstants.assumedAnchor
-            baseSlope = PrintCurve.shadowReachSlope(
-                slope: baseSlope,
-                anchor: ref,
-                shadowPoint: shadowPoint,
-                dMin: dMin
-            )
-        }
-        let slopeMin = ExposureConstants.slopeMin
-        let slopeMax = ExposureConstants.slopeMax
-        let eps = 1e-6
-
         if strength > 0, let axis {
             return solveNeutralAxis(
                 axis: axis,
@@ -290,34 +282,7 @@ public enum PhotometricPrint: Sendable {
                 anchor: anchor
             )
         }
-
-        if strength > 0, let shadowRefsNorm {
-            let anchorVal = anchor ?? ExposureConstants.assumedAnchor
-            let limit = ExposureConstants.castRemovalMaxOffset
-            let rGreen = shadowRefsNorm.1
-            let numer = anchorVal - rGreen
-            let refs = [shadowRefsNorm.0, shadowRefsNorm.1, shadowRefsNorm.2]
-            var slopes = [0.0, 0.0, 0.0]
-            var pivots = [0.0, 0.0, 0.0]
-            for ch in 0..<3 {
-                let cast = min(max(strength * (rGreen - refs[ch]), -limit), limit)
-                let denom = anchorVal - (rGreen - cast)
-                var slopeCh = baseSlope
-                if ch != 1, abs(denom) >= eps {
-                    slopeCh = min(max(baseSlope * numer / denom, slopeMin), slopeMax)
-                }
-                slopeCh = min(max(slopeCh, slopeMin), slopeMax)
-                slopes[ch] = slopeCh
-                pivots[ch] = PrintCurve.computePivot(slope: slopeCh, density: density, dMin: dMin, anchor: anchor)
-            }
-            return CurveParams(
-                slopes: (slopes[0], slopes[1], slopes[2]),
-                pivots: (pivots[0], pivots[1], pivots[2]),
-                curvatures: (0, 0, 0)
-            )
-        }
-
-        let s0 = min(max(baseSlope, slopeMin), slopeMax)
+        let s0 = min(max(baseSlope, ExposureConstants.slopeMin), ExposureConstants.slopeMax)
         let p = PrintCurve.computePivot(slope: s0, density: density, dMin: dMin, anchor: anchor)
         return CurveParams(slopes: (s0, s0, s0), pivots: (p, p, p), curvatures: (0, 0, 0))
     }
@@ -408,13 +373,12 @@ public enum PhotometricPrint: Sendable {
         return det(a2) / d
     }
 
-    private static func collapseToLuma(_ image: LinearRGBBuffer) -> LinearRGBBuffer {
+    private static func collapse(_ image: LinearRGBBuffer, weights: (Double, Double, Double)) -> LinearRGBBuffer {
         var pixels = image.pixels
         let n = image.width * image.height
+        let (wr, wg, wb) = (Float(weights.0), Float(weights.1), Float(weights.2))
         for i in 0..<n {
-            let y = Float(ExposureConstants.lumaR) * pixels[i * 3]
-                + Float(ExposureConstants.lumaG) * pixels[i * 3 + 1]
-                + Float(ExposureConstants.lumaB) * pixels[i * 3 + 2]
+            let y = wr * pixels[i * 3] + wg * pixels[i * 3 + 1] + wb * pixels[i * 3 + 2]
             pixels[i * 3] = y
             pixels[i * 3 + 1] = y
             pixels[i * 3 + 2] = y

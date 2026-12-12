@@ -19,7 +19,7 @@ public enum LinearDecodeError: Error, LocalizedError, Sendable {
         case .decodeFailed:
             "Could not decode the scan."
         case .rawUnavailable:
-            "Camera RAW requires LibRaw (brew install libraw)."
+            "Camera RAW is unavailable: this build was compiled without LibRaw. Install it (brew install libraw libomp); if it is installed, reset package caches and rebuild."
         case let .rawDecodeFailed(message):
             message
         }

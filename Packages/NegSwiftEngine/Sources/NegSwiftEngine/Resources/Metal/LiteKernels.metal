@@ -12,6 +12,10 @@ constant float kLabKappa = 7.787;
 constant float kLabOffset = 16.0 / 116.0;
 constant float kSharpenShadowFloor = 1.0 / 3.0;
 constant float kSharpenShadowLHi = 35.0;
+constant float3 kLuma = float3(0.2974, 0.6273, 0.0753);
+constant float3 kBwCollapse = float3(0.31, 0.39, 0.30);
+constant float kChromaEdgeLo = 1.0;
+constant float kChromaEdgeHi = 2.5;
 
 float sharpen_shadow_gain(float l) {
     return kSharpenShadowFloor + (1.0 - kSharpenShadowFloor) * smoothstep(0.0, kSharpenShadowLHi, l);
@@ -34,7 +38,6 @@ struct ExposureUniforms {
     float4 aSH;
     float4 dMinEff;
     float4 dMaxEff;
-    float4 bpcBlack;
     float shadowDensity;
     float highlightDensity;
     float vStar;
@@ -45,9 +48,23 @@ struct ExposureUniforms {
     uint mode;
     uint useSplit;
     uint useZone;
-    float _pad0;
-    float _pad1;
+    uint useKnee;
+    float bpcBlack;
+    float4 toeStretch;
+    float4 shoulderStretch;
 };
+
+inline float knee_warp(float v, float v_star, float d_min_eff, float d_max_eff,
+                       float toe_stretch, float shoulder_stretch) {
+    float x = v - v_star;
+    bool hl = x < 0.0;
+    float reach = 0.7;
+    float r = hl ? max(reach * (v_star - d_min_eff), 1e-6)
+                 : max(reach * (d_max_eff - v_star), 1e-6);
+    float inv = hl ? (1.0 / shoulder_stretch) : (1.0 / toe_stretch);
+    float u = x / r;
+    return v_star + x * (inv + (1.0 - inv) / sqrt(1.0 + u * u));
+}
 
 struct LabUniforms {
     float saturation;
@@ -60,8 +77,8 @@ struct LabUniforms {
     float overshootLight;
     float overshootDark;
     float maskTHi;
-    float _pad0;
-    float _pad1;
+    float chromaRadius;
+    float chromaScale;
 };
 
 inline float3 log10_vec(float3 v) {
@@ -148,27 +165,61 @@ inline bool in_gamut_lab(float3 lab) {
     return r >= -tol && r <= 1.0 + tol && g >= -tol && g <= 1.0 + tol && b >= -tol && b <= 1.0 + tol;
 }
 
-inline float gamut_aware_chroma_eff(float3 lab, float saturation) {
-    if (saturation <= 1.0) {
-        return saturation;
-    }
-    if (in_gamut_lab(float3(lab.x, lab.y * saturation, lab.z * saturation))) {
-        return saturation;
+// Adobe RGB linear ↔ Oklab (NegPy OK_LMS / OK_RGB / OK_LAB / OK_LAB_INV).
+inline float3 rgb_to_oklab(float3 rgb) {
+    float3 c = max(rgb, 0.0);
+    float3 lms = pow(float3(
+        dot(float3(0.576470467, 0.369889566, 0.053639967), c),
+        dot(float3(0.296350558, 0.591667029, 0.111982413), c),
+        dot(float3(0.123509264, 0.219525143, 0.656965594), c)
+    ), 1.0 / 3.0);
+    return float3(
+        dot(float3(0.2104542553, 0.7936177850, -0.0040720468), lms),
+        dot(float3(1.9779984951, -2.4285922050, 0.4505937099), lms),
+        dot(float3(0.0259040371, 0.7827717662, -0.8086757660), lms)
+    );
+}
+
+inline float3 oklab_to_rgb(float3 lab, float k) {
+    float3 v = float3(lab.x, lab.y * k, lab.z * k);
+    float3 r = float3(
+        dot(float3(0.999999998, 0.396337792, 0.215803758), v),
+        dot(float3(1.000000009, -0.105561342, -0.063854175), v),
+        dot(float3(1.000000055, -0.089484182, -1.291485538), v)
+    );
+    float3 lms = r * r * r;
+    return float3(
+        dot(float3(2.553867783, -1.621790027, 0.067922244), lms),
+        dot(float3(-1.268519417, 2.609797725, -0.341278309), lms),
+        dot(float3(-0.056250165, -0.567168402, 1.623418568), lms)
+    );
+}
+
+inline bool in_gamut_rgb(float3 rgb) {
+    float tol = 1e-4;
+    return all(rgb >= float3(-tol)) && all(rgb <= float3(1.0 + tol));
+}
+
+// NegPy oklab_chroma_block / lab.wgsl oklab_saturate.
+inline float3 oklab_saturate(float3 rgb, float saturation) {
+    float3 lab = rgb_to_oklab(rgb);
+    float3 full = oklab_to_rgb(lab, saturation);
+    if (saturation <= 1.0 || in_gamut_rgb(full)) {
+        return full;
     }
     float lo = 1.0;
     float hi = saturation;
-    bool still_ok = in_gamut_lab(lab);
+    bool still_ok = in_gamut_rgb(oklab_to_rgb(lab, 1.0));
     for (int i = 0; i < 10; i++) {
         float mid = (lo + hi) * 0.5;
-        if (still_ok && in_gamut_lab(float3(lab.x, lab.y * mid, lab.z * mid))) {
+        if (still_ok && in_gamut_rgb(oklab_to_rgb(lab, mid))) {
             lo = mid;
         } else {
             hi = mid;
         }
     }
-    float s_max = max(lo, 1.0 + 1e-4);
-    float knee = s_max - 1.0;
-    return 1.0 + knee * (1.0 - exp(-(saturation - 1.0) / knee));
+    float knee = max(lo, 1.0 + 1e-4) - 1.0;
+    return oklab_to_rgb(lab, 1.0 + knee * (1.0 - exp(-(saturation - 1.0) / knee)));
 }
 
 inline float skin_weight(float3 lab) {
@@ -250,14 +301,20 @@ kernel void exposure_main(
     }
     float4 color = inputTex.read(gid);
     if (params.mode == 1u) {
-        float luma = dot(color.rgb, float3(0.2126, 0.7152, 0.0722));
+        float luma = dot(color.rgb, kBwCollapse);
         color = float4(luma, luma, luma, color.a);
     }
 
     float3 dens;
     for (int ch = 0; ch < 3; ch++) {
         float val = color[ch] + params.cmyOffsets[ch];
-        float v = params.slopes[ch] * (val - params.pivots[ch]) + params.curvatures[ch] * val * val;
+        float k = params.slopes[ch];
+        float curv = params.curvatures[ch];
+        if (curv != 0.0) {
+            float apex = -k / (2.0 * curv);
+            val = curv > 0.0 ? max(val, apex) : min(val, apex);
+        }
+        float v = k * (val - params.pivots[ch]) + curv * val * val;
         if (params.midtoneGamma[ch] != 0.0) {
             v = v + params.midtoneGamma[ch] * params.gammaWidth * tanh((v - params.vStar) / params.gammaWidth);
         }
@@ -272,20 +329,97 @@ kernel void exposure_main(
             float wZhi = 1.0 - fast_sigmoid(params.zoneK * (v - params.zoneHiCenter));
             v = v + params.shadowDensity * wZsh + params.highlightDensity * wZhi;
         }
+        if (params.useKnee != 0u) {
+            v = knee_warp(
+                v, params.vStar, params.dMinEff[ch], params.dMaxEff[ch],
+                params.toeStretch[ch], params.shoulderStretch[ch]
+            );
+        }
         float v1 = params.dMinEff[ch] + softplus(params.aHL[ch] * (v - params.dMinEff[ch])) / params.aHL[ch];
         dens[ch] = params.dMaxEff[ch] - softplus(params.aSH[ch] * (params.dMaxEff[ch] - v1)) / params.aSH[ch];
     }
 
     float3 transmittance = pow(float3(10.0), -dens);
-    if (params.bpcBlack.x != 0.0 || params.bpcBlack.y != 0.0 || params.bpcBlack.z != 0.0) {
-        transmittance = (transmittance - params.bpcBlack.xyz) / (float3(1.0) - params.bpcBlack.xyz);
+    if (params.bpcBlack != 0.0) {
+        transmittance = (transmittance - float3(params.bpcBlack)) / (1.0 - params.bpcBlack);
     }
     transmittance = clamp(transmittance, 0.0, 1.0);
     if (params.mode == 1u) {
-        float l = dot(transmittance, float3(0.2126, 0.7152, 0.0722));
+        float l = dot(transmittance, kLuma);
         transmittance = float3(l, l, l);
     }
     outputTex.write(float4(transmittance, 1.0), gid);
+}
+
+// Chroma Denoise low-pass on CIELAB a*/b* (reflect-101), horizontal then vertical.
+kernel void chroma_lowpass_h(
+    texture2d<float, access::read> inputTex [[texture(0)]],
+    texture2d<float, access::write> outputTex [[texture(1)]],
+    constant LabUniforms &params [[buffer(0)]],
+    const device float *kernelW [[buffer(1)]],
+    uint2 gid [[thread_position_in_grid]]
+) {
+    uint w = inputTex.get_width();
+    uint h = inputTex.get_height();
+    if (gid.x >= w || gid.y >= h) {
+        return;
+    }
+    int r = int(params.chromaRadius);
+    float2 acc = float2(0.0);
+    for (int i = -r; i <= r; i++) {
+        int sx = reflect101(int(gid.x) + i, int(w));
+        acc += rgb_to_lab(inputTex.read(uint2(sx, gid.y)).rgb).yz * kernelW[uint(i + r)];
+    }
+    outputTex.write(float4(acc, 0.0, 0.0), gid);
+}
+
+kernel void chroma_lowpass_v(
+    texture2d<float, access::read> inputTex [[texture(0)]],
+    texture2d<float, access::write> outputTex [[texture(1)]],
+    constant LabUniforms &params [[buffer(0)]],
+    const device float *kernelW [[buffer(1)]],
+    uint2 gid [[thread_position_in_grid]]
+) {
+    uint w = inputTex.get_width();
+    uint h = inputTex.get_height();
+    if (gid.x >= w || gid.y >= h) {
+        return;
+    }
+    int r = int(params.chromaRadius);
+    float2 acc = float2(0.0);
+    for (int j = -r; j <= r; j++) {
+        int sy = reflect101(int(gid.y) + j, int(h));
+        acc += inputTex.read(uint2(gid.x, sy)).xy * kernelW[uint(j + r)];
+    }
+    outputTex.write(float4(acc, 0.0, 0.0), gid);
+}
+
+// Keeps a*/b* above the low pass only where the low band has a color edge; then clip01 like the CPU.
+kernel void chroma_apply(
+    texture2d<float, access::read> inputTex [[texture(0)]],
+    texture2d<float, access::read> chromaTex [[texture(1)]],
+    texture2d<float, access::write> outputTex [[texture(2)]],
+    constant LabUniforms &params [[buffer(0)]],
+    uint2 gid [[thread_position_in_grid]]
+) {
+    uint w = inputTex.get_width();
+    uint h = inputTex.get_height();
+    if (gid.x >= w || gid.y >= h) {
+        return;
+    }
+    int2 coords = int2(gid);
+    int2 lo = int2(0);
+    int2 hi = int2(w, h) - 1;
+    float2 low = chromaTex.read(gid).xy;
+    float2 gx = (chromaTex.read(uint2(clamp(coords + int2(1, 0), lo, hi))).xy
+        - chromaTex.read(uint2(clamp(coords - int2(1, 0), lo, hi))).xy) * 0.5;
+    float2 gy = (chromaTex.read(uint2(clamp(coords + int2(0, 1), lo, hi))).xy
+        - chromaTex.read(uint2(clamp(coords - int2(0, 1), lo, hi))).xy) * 0.5;
+    float g = sqrt(dot(gx, gx) + dot(gy, gy)) * params.chromaScale;
+    float keep = smoothstep(kChromaEdgeLo, kChromaEdgeHi, g);
+    float3 lab = rgb_to_lab(inputTex.read(gid).rgb);
+    float2 ab = low + keep * (lab.yz - low);
+    outputTex.write(float4(clamp(lab_to_rgb(float3(lab.x, ab)), 0.0, 1.0), 1.0), gid);
 }
 
 kernel void lab_sharpen_h(
@@ -349,9 +483,8 @@ kernel void lab_apply(
     float3 color = inputTex.read(gid).rgb;
     float3 lab = rgb_to_lab(color);
     if (params.saturation != 1.0) {
-        float eff = gamut_aware_chroma_eff(lab, params.saturation);
-        lab.y *= eff;
-        lab.z *= eff;
+        // Oklab chroma scale; restore CIELAB L* so sharpen below stays valid.
+        lab = float3(lab.x, rgb_to_lab(oklab_saturate(color, params.saturation)).yz);
     }
     if (params.skinProtection > 0.0) {
         lab = skin_chroma_rein(lab, params.skinProtection);
@@ -603,7 +736,7 @@ kernel void dust_density_main(
         return;
     }
     float3 rgb = inputTex.read(gid).rgb;
-    float luma = max(dot(rgb, float3(0.2126, 0.7152, 0.0722)), 1e-6);
+    float luma = max(dot(rgb, kLuma), 1e-6);
     float dens = -log10(luma);
     outputTex.write(float4(dens, 0.0, 0.0, 1.0), gid);
 }

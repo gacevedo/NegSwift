@@ -34,3 +34,9 @@ Contributors who need in-app Python A/B use the **NegSwift-Python** scheme, not 
 ## LibRaw (Swift builds)
 
 Camera RAW needs LibRaw at **build** time (`brew install libraw libomp`). `make build-release` bundles `libraw_r` and its runtime deps into `Contents/Frameworks/`. Debug builds link Homebrew directly; see [RELEASE.md](RELEASE.md).
+
+`Packages/NegSwiftEngine/Package.swift` detects LibRaw when the manifest is evaluated (`/opt/homebrew/opt/libraw`, then `/usr/local/opt/libraw`). Xcode caches that result by manifest contents, and `make build-app` shares Xcode's default DerivedData. If a build was evaluated without LibRaw, every later build silently uses the stub: the build log shows a `NegSwiftLibRaw built WITHOUT LibRaw` warning and opening a RAW fails with `DECODE_FAILED … compiled without LibRaw`. Fix: Xcode **File ▸ Packages ▸ Reset Package Caches**, or quit Xcode and run:
+
+```bash
+rm -rf ~/Library/Developer/Xcode/DerivedData/NegSwift-* ~/Library/Caches/org.swift.swiftpm/manifests
+```

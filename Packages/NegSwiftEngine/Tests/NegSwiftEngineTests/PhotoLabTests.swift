@@ -4,6 +4,36 @@ import Testing
 
 /// Port of NegPy `tests/test_lab_logic.py` (saturation, skin, USM — not CLAHE/RL/glow).
 struct PhotoLabTests {
+    @Test func chromaDenoiseSkipsMonoAndTinySigma() {
+        #expect(PhotoLab.chromaDenoiseSigma(radius: 2.5, scaleFactor: 1, mono: true) == 0)
+        #expect(PhotoLab.chromaDenoiseSigma(radius: 2.5, scaleFactor: 0.05, mono: false) == 0)
+        #expect(PhotoLab.chromaDenoiseSigma(radius: 2.5, scaleFactor: 2, mono: false) == 5)
+        #expect(PhotoLab.renderScaleFactor(width: 3200, height: 2000) == 2)
+    }
+
+    @Test func chromaDenoiseFlattensChromaNoiseAndKeepsLightness() {
+        let w = 32
+        var pixels = [Float](repeating: 0, count: w * w * 3)
+        for i in 0..<(w * w) {
+            let jitter: Float = (i * 7919) % 2 == 0 ? 0.04 : -0.04
+            pixels[i * 3] = 0.4 + jitter
+            pixels[i * 3 + 1] = 0.4
+            pixels[i * 3 + 2] = 0.4 - jitter
+        }
+        let img = LinearRGBBuffer(width: w, height: w, pixels: pixels)
+        let out = PhotoLab.applyChromaDenoise(img, sigma: 2.5)
+        let labIn = WorkingLab.rgbToLab(img)
+        let labOut = WorkingLab.rgbToLab(out)
+        var chromaIn: Float = 0
+        var chromaOut: Float = 0
+        for i in 0..<(w * w) {
+            #expect(abs(labIn.pixels[i * 3] - labOut.pixels[i * 3]) < 0.05)
+            chromaIn += hypot(labIn.pixels[i * 3 + 1], labIn.pixels[i * 3 + 2])
+            chromaOut += hypot(labOut.pixels[i * 3 + 1], labOut.pixels[i * 3 + 2])
+        }
+        #expect(chromaOut < 0.25 * chromaIn)
+    }
+
     @Test func gaussianKernelMatchesVendorNegPy() {
         let k = PhotoLab.gaussianKernel1D(sigma: 1)
         let expected: [Float] = [
@@ -23,9 +53,10 @@ struct PhotoLabTests {
         }
         let img = LinearRGBBuffer(width: 8, height: 8, pixels: pixels)
         let sat = PhotoLab.applySaturation(img, saturation: 1.3)
-        #expect(abs(sat.pixels[0] - 0.8661166) < 1e-4)
-        #expect(abs(sat.pixels[1] - 0.4716601) < 1e-4)
-        #expect(abs(sat.pixels[2] - 0.4749905) < 1e-4)
+        // NegPy 0.70 Oklab saturation golden.
+        #expect(abs(sat.pixels[0] - 0.8671630) < 1e-4)
+        #expect(abs(sat.pixels[1] - 0.4712534) < 1e-4)
+        #expect(abs(sat.pixels[2] - 0.4742462) < 1e-4)
     }
 
     @Test func skinProtectionMatchesVendor() {
@@ -188,7 +219,7 @@ struct PhotoLabTests {
         #expect(lOut >= lIn - 5.5)
     }
 
-    @Test func saturationBelowOneIsFlatScale() {
+    @Test func saturationBelowOneIsFlatOklabScale() {
         var pixels = [Float](repeating: 0, count: 4 * 4 * 3)
         for i in 0..<(4 * 4) {
             pixels[i * 3] = 0.9
@@ -196,33 +227,48 @@ struct PhotoLabTests {
             pixels[i * 3 + 2] = 0.1
         }
         let img = LinearRGBBuffer(width: 4, height: 4, pixels: pixels)
-        let gamutAware = PhotoLab.applySaturation(img, saturation: 0.3)
-        var lab = WorkingLab.rgbToLab(img)
+        let out = PhotoLab.applySaturation(img, saturation: 0.3)
+        let flat = PhotoLab.clip01(PhotoLab.oklabChromaScaleRGB(img, saturation: 0.3))
+        // Restore L*: merge Oklab a*/b* onto original L* via applySaturation path.
+        let labIn = WorkingLab.rgbToLab(img)
+        let flatLab = WorkingLab.rgbToLab(flat)
+        var merged = labIn.pixels
         for i in 0..<(4 * 4) {
-            lab.pixels[i * 3 + 1] *= 0.3
-            lab.pixels[i * 3 + 2] *= 0.3
+            merged[i * 3 + 1] = flatLab.pixels[i * 3 + 1]
+            merged[i * 3 + 2] = flatLab.pixels[i * 3 + 2]
         }
-        let naive = PhotoLab.clip01(WorkingLab.labToRgb(lab))
-        for i in gamutAware.pixels.indices {
-            #expect(abs(gamutAware.pixels[i] - naive.pixels[i]) < 1e-5)
+        let naive = PhotoLab.clip01(
+            WorkingLab.labToRgb(LinearRGBBuffer(width: 4, height: 4, pixels: merged))
+        )
+        for i in out.pixels.indices {
+            #expect(abs(out.pixels[i] - naive.pixels[i]) < 1e-5)
         }
+        // Vendor 0.70 golden for this red at 0.3.
+        #expect(abs(out.pixels[0] - 0.5103232) < 1e-4)
+        #expect(abs(out.pixels[1] - 0.3133561) < 1e-4)
+        #expect(abs(out.pixels[2] - 0.2780112) < 1e-4)
     }
 
-    @Test func saturationUnaffectedWhenComfortablyInGamut() {
+    @Test func saturationInGamutUsesFlatOklabScale() {
         var pixels = [Float](repeating: 0.5, count: 4 * 4 * 3)
         for i in 0..<(4 * 4) {
             pixels[i * 3 + 2] = 0.55
         }
         let img = LinearRGBBuffer(width: 4, height: 4, pixels: pixels)
-        let gamutAware = PhotoLab.applySaturation(img, saturation: 1.1)
-        var lab = WorkingLab.rgbToLab(img)
+        let out = PhotoLab.applySaturation(img, saturation: 1.1)
+        let flat = PhotoLab.clip01(PhotoLab.oklabChromaScaleRGB(img, saturation: 1.1))
+        let labIn = WorkingLab.rgbToLab(img)
+        let flatLab = WorkingLab.rgbToLab(flat)
+        var merged = labIn.pixels
         for i in 0..<(4 * 4) {
-            lab.pixels[i * 3 + 1] *= 1.1
-            lab.pixels[i * 3 + 2] *= 1.1
+            merged[i * 3 + 1] = flatLab.pixels[i * 3 + 1]
+            merged[i * 3 + 2] = flatLab.pixels[i * 3 + 2]
         }
-        let naive = PhotoLab.clip01(WorkingLab.labToRgb(lab))
-        for i in gamutAware.pixels.indices {
-            #expect(abs(gamutAware.pixels[i] - naive.pixels[i]) < 1e-4)
+        let naive = PhotoLab.clip01(
+            WorkingLab.labToRgb(LinearRGBBuffer(width: 4, height: 4, pixels: merged))
+        )
+        for i in out.pixels.indices {
+            #expect(abs(out.pixels[i] - naive.pixels[i]) < 1e-4)
         }
     }
 

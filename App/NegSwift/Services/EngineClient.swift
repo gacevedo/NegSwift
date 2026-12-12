@@ -128,11 +128,17 @@ struct RenderMetrics: Codable, Sendable {
     let detectedCropRect: [Double]?
     let autocropResolvedRect: [Double]?
     let autocropResolvedKey: String?
+    /// Square First's Fine Rotation found by this render's resolve.
+    var autocropResolvedFineRotation: Double? = nil
+    /// Square First ran for this resolve (found an angle or not).
+    var autocropSquared: Bool? = nil
 
     enum CodingKeys: String, CodingKey {
         case detectedCropRect = "detected_crop_rect"
         case autocropResolvedRect = "autocrop_resolved_rect"
         case autocropResolvedKey = "autocrop_resolved_key"
+        case autocropResolvedFineRotation = "autocrop_resolved_fine_rotation"
+        case autocropSquared = "autocrop_squared"
     }
 }
 
@@ -270,6 +276,8 @@ struct OpenResult: Codable, Sendable {
     let splashJPEGBase64: String?
     let suggestedCropRect: [Double]?
     let cropDetectKey: String?
+    var suggestedFineRotation: Double? = nil
+    var autocropSquared: Bool? = nil
 
     enum CodingKeys: String, CodingKey {
         case path
@@ -282,6 +290,8 @@ struct OpenResult: Codable, Sendable {
         case splashJPEGBase64 = "splash_jpeg_base64"
         case suggestedCropRect = "suggested_crop_rect"
         case cropDetectKey = "crop_detect_key"
+        case suggestedFineRotation = "suggested_fine_rotation"
+        case autocropSquared = "autocrop_squared"
     }
 }
 

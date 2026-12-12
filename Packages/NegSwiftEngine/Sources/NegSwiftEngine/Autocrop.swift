@@ -23,10 +23,16 @@ public struct PixelROI: Sendable, Equatable {
 public struct AutocropResolved: Sendable, Equatable {
     public var rect: NormalizedCropRect
     public var key: String
+    /// Square First's Fine Rotation, when this resolve squared the frame and trusted its edges.
+    public var fineRotation: Float?
+    /// Square First ran for this arm (found an angle or not).
+    public var squared: Bool
 
-    public init(rect: NormalizedCropRect, key: String) {
+    public init(rect: NormalizedCropRect, key: String, fineRotation: Float? = nil, squared: Bool = false) {
         self.rect = rect
         self.key = key
+        self.fineRotation = fineRotation
+        self.squared = squared
     }
 
     public var arrayValue: [Double] { rect.arrayValue }
@@ -69,9 +75,15 @@ public enum Autocrop: Sendable {
         return config.cropFromAuto || config.autoCropEnabled
     }
 
+    /// NegPy `squares_on_arm`: Square First is on, has not run for this arm, and the frame has no skew of its own.
+    public static func squaresOnArm(_ config: PrintConfig) -> Bool {
+        config.autocropSquare && !config.autocropSquared
+            && config.fineRotation == 0 && config.convergeV == 0 && config.convergeH == 0
+    }
+
     /// NegPy `autocrop_detection_key`. Crop Offset is omitted — it is re-applied every render.
     public static func detectionKey(_ config: PrintConfig) -> String {
-        [
+        var parts = [
             String(config.rotation),
             config.flipHorizontal ? "1" : "0",
             config.flipVertical ? "1" : "0",
@@ -81,7 +93,10 @@ public enum Autocrop: Sendable {
             config.autocropRatio,
             config.autocropMode,
             pythonRound4(Double(config.autocropRebateTrim)),
-        ].joined(separator: "|")
+        ]
+        // Turning Square First on re-detects, and squares, a cropped frame.
+        if config.autocropSquare { parts.append("square") }
+        return parts.joined(separator: "|")
     }
 
     /// Detect once. A matching stored key is a no-op so preview and export share one rect.
@@ -93,7 +108,7 @@ public enum Autocrop: Sendable {
         guard isArmed(config) else {
             return AutocropArmedResult(config: config, resolved: nil)
         }
-        let key = detectionKey(config)
+        var key = detectionKey(config)
         if config.cropRect != nil {
             // Empty key: S6 stored rect / crop-metering sidecar — not a stale detect.
             // Non-empty mismatch: rotation/ratio/mode changed, re-detect.
@@ -101,15 +116,29 @@ public enum Autocrop: Sendable {
                 return AutocropArmedResult(config: config, resolved: nil)
             }
         }
-        guard let rect = resolveRect(image, config: config, previewSize: previewSize) else {
-            return AutocropArmedResult(config: config, resolved: nil)
+        var geom = config
+        var skew: Float?
+        let tried = squaresOnArm(config)
+        if tried {
+            if let angle = FrameSkew.squaredFineRotation(image, config: config) {
+                geom.fineRotation = angle
+                skew = angle
+                key = detectionKey(geom)
+            }
+            // Marked even when no angle is trusted, so the fit runs once per arm.
+            geom.autocropSquared = true
         }
-        var out = config
-        out.cropRect = rect
-        out.cropDetectKey = key
-        out.cropFromAuto = true
-        out.autoCropEnabled = true
-        return AutocropArmedResult(config: out, resolved: AutocropResolved(rect: rect, key: key))
+        guard let rect = resolveRect(image, config: geom, previewSize: previewSize) else {
+            return AutocropArmedResult(config: tried ? geom : config, resolved: nil)
+        }
+        geom.cropRect = rect
+        geom.cropDetectKey = key
+        geom.cropFromAuto = true
+        geom.autoCropEnabled = true
+        return AutocropArmedResult(
+            config: geom,
+            resolved: AutocropResolved(rect: rect, key: key, fineRotation: skew, squared: tried)
+        )
     }
 
     /// Normalized rect in transformed-image space. Offset is not baked in.
@@ -244,11 +273,11 @@ public enum Autocrop: Sendable {
     }
 
     /// Polarity-aware content box. Bright bed + dark frame, or dark holder + bright film.
-    static func detectFilmBounds(_ image: LinearRGBBuffer) -> PixelROI? {
+    static func detectFilmBounds(_ image: LinearRGBBuffer, lum precomputed: [Float]? = nil) -> PixelROI? {
         let w = image.width
         let h = image.height
         if h < 2 || w < 2 { return nil }
-        let lum = detectionLuma(image)
+        let lum = precomputed ?? detectionLuma(image)
         let lo = percentile(lum, 2)
         let hi = percentile(lum, 98)
         guard hi - lo >= 0.04 else { return nil }
@@ -307,7 +336,7 @@ public enum Autocrop: Sendable {
     static func thresholdAutocropCoords(_ image: LinearRGBBuffer) -> PixelROI {
         let w = image.width
         let h = image.height
-        let lum = rec709Luma(image)
+        let lum = adobeRGBLuma(image)
         let threshold: Float = 0.96
         var yLo = h
         var yHi = -1
@@ -1004,7 +1033,7 @@ public enum Autocrop: Sendable {
 
     // MARK: - Image helpers
 
-    static func rec709Luma(_ image: LinearRGBBuffer) -> [Float] {
+    static func adobeRGBLuma(_ image: LinearRGBBuffer) -> [Float] {
         let n = image.width * image.height
         var lum = [Float](repeating: 0, count: n)
         for i in 0..<n {
@@ -1016,7 +1045,7 @@ public enum Autocrop: Sendable {
     }
 
     static func detectionLuma(_ image: LinearRGBBuffer) -> [Float] {
-        var lum = rec709Luma(image)
+        var lum = adobeRGBLuma(image)
         let anchor = max(percentile(lum, 99.5), 1e-6)
         for i in 0..<lum.count {
             lum[i] = min(max(lum[i] / anchor, 0), 2)
@@ -1131,16 +1160,57 @@ public enum Autocrop: Sendable {
         return (bestLo, bestHi)
     }
 
+    /// Linear-interpolated percentile (NumPy `linear`). Exact order statistics by selection, not a full sort.
     static func percentile(_ values: [Float], _ q: Double) -> Float {
         if values.isEmpty { return 0 }
-        let sorted = values.sorted()
-        if sorted.count == 1 { return sorted[0] }
+        if values.count == 1 { return values[0] }
         let p = min(max(q, 0), 100) / 100
-        let idx = p * Double(sorted.count - 1)
+        let idx = p * Double(values.count - 1)
         let lo = Int(idx)
-        let hi = min(lo + 1, sorted.count - 1)
         let t = Float(idx - Double(lo))
-        return sorted[lo] * (1 - t) + sorted[hi] * t
+        var work = values
+        let (a, b) = work.withUnsafeMutableBufferPointer { buf -> (Float, Float) in
+            let a = select(buf, lo)
+            guard lo + 1 < buf.count else { return (a, a) }
+            // After selection everything right of `lo` is >= a; its minimum is the next order statistic.
+            var b = buf[lo + 1]
+            for i in (lo + 2)..<buf.count where buf[i] < b { b = buf[i] }
+            return (a, b)
+        }
+        return a * (1 - t) + b * t
+    }
+
+    /// Quickselect: places the k-th smallest at `k`, smaller values left of it, larger or equal right.
+    private static func select(_ buf: UnsafeMutableBufferPointer<Float>, _ k: Int) -> Float {
+        var left = 0
+        var right = buf.count - 1
+        while right > left {
+            let mid = left + (right - left) / 2
+            // Median of three as pivot keeps sorted and constant runs from going quadratic.
+            if buf[mid] < buf[left] { buf.swapAt(mid, left) }
+            if buf[right] < buf[left] { buf.swapAt(right, left) }
+            if buf[right] < buf[mid] { buf.swapAt(right, mid) }
+            let pivot = buf[mid]
+            var i = left
+            var j = right
+            while i <= j {
+                while buf[i] < pivot { i += 1 }
+                while buf[j] > pivot { j -= 1 }
+                if i <= j {
+                    buf.swapAt(i, j)
+                    i += 1
+                    j -= 1
+                }
+            }
+            if k <= j {
+                right = j
+            } else if k >= i {
+                left = i
+            } else {
+                return buf[k]
+            }
+        }
+        return buf[k]
     }
 
     static func median(_ values: [Float]) -> Float {

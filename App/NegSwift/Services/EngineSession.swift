@@ -1504,6 +1504,39 @@ final class EngineSession {
         )
     }
 
+    /// Film strip selection as a whole set (native `List` selection: click, ⌘/⇧-click, arrow keys).
+    /// The current primary frame stays primary while it is still selected; otherwise the first
+    /// newly added frame (strip order) becomes primary. An empty set is ignored.
+    func selectFrames(_ ids: Set<UUID>) async {
+        guard !isExporting else { return }
+        let valid = ids.filter { id in frames.contains(where: { $0.id == id }) }
+        guard !valid.isEmpty else { return }
+        if valid.count == 1, let id = valid.first {
+            await selectFrame(id)
+            return
+        }
+
+        let previousIDs = selectedFrameIDs.isEmpty ? Set(selectedFrameID.map { [$0] } ?? []) : selectedFrameIDs
+        let previousPath = selectedFramePath
+        let newPrimary: UUID?
+        if let current = selectedFrameID, valid.contains(current) {
+            newPrimary = current
+        } else {
+            let added = valid.subtracting(previousIDs)
+            let pool = added.isEmpty ? valid : added
+            newPrimary = frames.first(where: { pool.contains($0.id) })?.id
+        }
+        selectedFrameIDs = valid
+        guard let primaryID = newPrimary, primaryID != selectedFrameID else { return }
+        selectionAnchorID = primaryID
+        selectedFrameID = primaryID
+        await activatePrimaryFrame(
+            primaryID,
+            previousPath: previousPath,
+            selectStart: CFAbsoluteTimeGetCurrent()
+        )
+    }
+
     private func applyFilmStripSelection(id: UUID, modifiers: FilmStripSelectionModifiers) -> Bool {
         if modifiers.shift {
             let anchor = selectionAnchorID ?? selectedFrameID ?? id

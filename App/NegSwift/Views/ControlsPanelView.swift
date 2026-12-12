@@ -11,8 +11,8 @@ struct ControlsPanelView: View {
     @Binding var colorExpanded: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SidebarSection(title: "Tone", isExpanded: $toneExpanded) {
+        Group {
+            InspectorSection(title: "Tone", isExpanded: $toneExpanded) {
                 VStack(alignment: .leading, spacing: 14) {
                     autoRow
                     if session.currentEdit.autoExposure {
@@ -47,7 +47,7 @@ struct ControlsPanelView: View {
                 }
             }
 
-            SidebarSection(title: "Color", isExpanded: $colorExpanded) {
+            InspectorSection(title: "Color", isExpanded: $colorExpanded) {
                 VStack(alignment: .leading, spacing: 8) {
                     filtrationSliderRow("Cyan", axis: .cyan, value: wbCyanBinding)
                     filtrationSliderRow("Magenta", axis: .magenta, value: wbMagentaBinding)
@@ -61,10 +61,11 @@ struct ControlsPanelView: View {
     private var autoRow: some View {
         HStack(spacing: 8) {
             Toggle("Auto Density", isOn: autoExposureBinding)
-                .controlSize(.small)
             Toggle("Auto Grade", isOn: autoGradeBinding)
-                .controlSize(.small)
         }
+        .toggleStyle(.checkbox)
+        .controlSize(.small)
+        .font(.caption)
     }
 
     private var meteringSection: some View {
@@ -363,7 +364,9 @@ struct ControlsPanelView: View {
 }
 
 #Preview {
-    ControlsPanelView(session: .preview, toneExpanded: .constant(true), colorExpanded: .constant(false))
-        .padding()
-        .frame(width: 280)
+    Form {
+        ControlsPanelView(session: .preview, toneExpanded: .constant(true), colorExpanded: .constant(false))
+    }
+    .formStyle(.grouped)
+    .frame(width: 300)
 }

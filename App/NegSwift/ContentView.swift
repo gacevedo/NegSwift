@@ -15,125 +15,18 @@ struct ContentView: View {
     @State private var previewZoom = PreviewCanvasZoom.fit
     @State private var zoomToggleNonce = 0
 
-    @AppStorage("negSwift.sidebar.filmStrip") private var filmStripExpanded = true
-    @AppStorage("negSwift.sidebar.tone") private var toneExpanded = false
-    @AppStorage("negSwift.sidebar.color") private var colorExpanded = false
-    @AppStorage("negSwift.sidebar.crop") private var cropExpanded = true
-    @AppStorage("negSwift.sidebar.scratch") private var scratchExpanded = false
+    @AppStorage("negSwift.inspector.visible") private var showInspector = true
     @State private var isImportDropTargeted = false
 
     var body: some View {
         NavigationSplitView {
-            VStack(spacing: 0) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Button {
-                            showAbout = true
-                        } label: {
-                            HStack(alignment: .bottom, spacing: 6) {
-                                if let icon = AppMetadata.appIcon {
-                                    Image(nsImage: icon)
-                                        .resizable()
-                                        .frame(width: 22, height: 22)
-                                }
-                                Text("NegSwift")
-                                    .font(.title3.weight(.semibold))
-                                    .foregroundStyle(.primary)
-                                Text(AppMetadata.appVersion)
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .padding(.bottom, 1)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .help("About NegSwift")
-
-                        HStack(spacing: 8) {
-                            Button("Open Folder…") {
-                                Task {
-                                    guard let url = await FolderPicker.chooseFolder(
-                                        prompt: "Open Folder",
-                                        recentKind: .importFolder
-                                    ) else { return }
-                                    await engineSession.importFolder(at: url)
-                                }
-                            }
-                            .disabled(!engineSession.engineReady)
-                            .accessibilityIdentifier("negSwift.openFolder")
-
-                            Button("Open File…") {
-                                Task {
-                                    guard let url = await FolderPicker.chooseScanFile() else { return }
-                                    await engineSession.importFileFromPicker(url)
-                                }
-                            }
-                            .disabled(!engineSession.engineReady || engineSession.isRenderingPreview)
-                            .accessibilityIdentifier("negSwift.openFile")
-                        }
-                        .controlSize(.small)
-
-                        SidebarSection(title: "Film Strip", isExpanded: $filmStripExpanded) {
-                            FilmStripView(
-                                frames: engineSession.frames,
-                                selectedID: engineSession.selectedFrameID,
-                                selectedIDs: engineSession.selectedFrameIDs,
-                                onSelect: { id, modifiers in
-                                    Task { await engineSession.selectFrame(id, modifiers: modifiers) }
-                                }
-                            )
-                            .frame(minHeight: 96, maxHeight: 220)
-                        }
-
-                        Divider()
-                            .padding(.vertical, 4)
-
-                        ProcessModePickerView(session: engineSession)
-
-                        Divider()
-                            .padding(.vertical, 4)
-
-                        GeometryPanelView(session: engineSession, isExpanded: $cropExpanded)
-
-                        ScratchPanelView(session: engineSession, isExpanded: $scratchExpanded)
-
-                        ControlsPanelView(
-                            session: engineSession,
-                            toneExpanded: $toneExpanded,
-                            colorExpanded: $colorExpanded
-                        )
-                    }
-                    .padding()
-                }
-                .scrollIndicators(.hidden)
-
-                Divider()
-
-                HStack(spacing: 12) {
-                    Button("Reset Adjustments…") {
-                        showResetSheet = true
-                    }
-                    .controlSize(.mini)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .disabled(!engineSession.engineReady || engineSession.selectedFrameID == nil || engineSession.isExporting)
-
-                    Button("Engine") {
-                        showEngineSheet = true
-                    }
-                    .controlSize(.mini)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal)
-                .padding(.vertical, 8)
-            }
-            .frame(minWidth: 240, idealWidth: 280)
+            sidebar
+                .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 360)
         } detail: {
             previewPane
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .navigationTitle("")
+                .navigationTitle(windowTitle)
+                .navigationSubtitle(windowSubtitle)
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
                         HStack(spacing: 8) {
@@ -149,8 +42,24 @@ struct ContentView: View {
                             .disabled(!engineSession.engineReady || engineSession.selectedFrameID == nil || engineSession.isExporting)
                             .accessibilityIdentifier("negSwift.exportSheet")
                         }
-                        .padding(.trailing, 16)
                     }
+                    ToolbarItem(placement: .primaryAction) {
+                        Button {
+                            showInspector.toggle()
+                        } label: {
+                            Label("Inspector", systemImage: "sidebar.trailing")
+                        }
+                        .help(showInspector ? "Hide Inspector (⌃⌘I)" : "Show Inspector (⌃⌘I)")
+                        .accessibilityIdentifier("negSwift.inspectorToggle")
+                    }
+                }
+                .inspector(isPresented: $showInspector) {
+                    InspectorView(
+                        session: engineSession,
+                        onResetAdjustments: { showResetSheet = true },
+                        onShowEngine: { showEngineSheet = true }
+                    )
+                    .inspectorColumnWidth(min: 280, ideal: 300, max: 420)
                 }
         }
         .sheet(isPresented: $showExportSheet) {
@@ -197,6 +106,72 @@ struct ContentView: View {
                 }
             }
         }
+    }
+
+    private var sidebar: some View {
+        FilmStripView(
+            frames: engineSession.frames.map(FilmStripItem.init),
+            selectedIDs: filmStripSelection,
+            onSelectionChange: { ids in
+                Task { await engineSession.selectFrames(ids) }
+            }
+        )
+        .safeAreaInset(edge: .top, spacing: 0) {
+            HStack(spacing: 8) {
+                Button("Open Folder…") {
+                    Task {
+                        guard let url = await FolderPicker.chooseFolder(
+                            prompt: "Open Folder",
+                            recentKind: .importFolder
+                        ) else { return }
+                        await engineSession.importFolder(at: url)
+                    }
+                }
+                .disabled(!engineSession.engineReady)
+                .accessibilityIdentifier("negSwift.openFolder")
+
+                Button("Open File…") {
+                    Task {
+                        guard let url = await FolderPicker.chooseScanFile() else { return }
+                        await engineSession.importFileFromPicker(url)
+                    }
+                }
+                .disabled(!engineSession.engineReady || engineSession.isRenderingPreview)
+                .accessibilityIdentifier("negSwift.openFile")
+            }
+            .controlSize(.small)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+        }
+    }
+
+    private var filmStripSelection: Set<UUID> {
+        if !engineSession.selectedFrameIDs.isEmpty {
+            return engineSession.selectedFrameIDs
+        }
+        return engineSession.selectedFrameID.map { [$0] } ?? []
+    }
+
+    private var selectedFrame: ScanFrame? {
+        guard let id = engineSession.selectedFrameID else { return nil }
+        return engineSession.frames.first { $0.id == id }
+    }
+
+    private var windowTitle: String {
+        selectedFrame?.name ?? "NegSwift"
+    }
+
+    private var windowSubtitle: String {
+        guard let frame = selectedFrame,
+              let index = engineSession.frames.firstIndex(where: { $0.id == frame.id })
+        else { return "" }
+        var parts = ["\(index + 1) of \(engineSession.frames.count)", engineSession.currentEdit.processMode.label]
+        let selectionCount = filmStripSelection.count
+        if selectionCount > 1 {
+            parts.append("\(selectionCount) selected")
+        }
+        return parts.joined(separator: " · ")
     }
 
     private func wireCommandBridge() {

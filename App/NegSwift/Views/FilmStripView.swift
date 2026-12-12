@@ -5,94 +5,93 @@
 
 import SwiftUI
 
-struct FilmStripView: View {
-    let frames: [ScanFrame]
-    let selectedID: UUID?
-    let selectedIDs: Set<UUID>
-    let onSelect: (UUID, FilmStripSelectionModifiers) -> Void
+/// Film strip row data. Compares every field — `ScanFrame.==` compares only `id`, so passing
+/// `[ScanFrame]` into a view hides thumbnail updates from SwiftUI and the strip never redraws.
+struct FilmStripItem: Identifiable, Equatable {
+    let id: UUID
+    let name: String
+    let thumbnail: NSImage?
+    let isLoadingThumbnail: Bool
 
-    var body: some View {
-        Group {
-            if frames.isEmpty {
-                Text("Open a folder or file to see frames")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 8) {
-                        ForEach(frames) { frame in
-                            FilmStripCell(
-                                frame: frame,
-                                isPrimary: frame.id == selectedID,
-                                isSecondarySelected: selectedIDs.contains(frame.id) && frame.id != selectedID,
-                                onSelect: {
-                                    onSelect(frame.id, FilmStripSelectionModifiers.fromCurrentEvent())
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-        }
+    init(_ frame: ScanFrame) {
+        id = frame.id
+        name = frame.name
+        thumbnail = frame.thumbnail
+        isLoadingThumbnail = frame.isLoadingThumbnail
     }
 }
 
-private struct FilmStripCell: View {
-    let frame: ScanFrame
-    let isPrimary: Bool
-    let isSecondarySelected: Bool
-    let onSelect: () -> Void
+/// Sidebar film strip — native list selection (click, ⌘/⇧-click, arrow keys).
+struct FilmStripView: View {
+    let frames: [FilmStripItem]
+    let selectedIDs: Set<UUID>
+    let onSelectionChange: (Set<UUID>) -> Void
 
     var body: some View {
-        Button(action: onSelect) {
-            HStack(spacing: 8) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 4)
-                        .fill(Color.secondary.opacity(0.12))
-                        .frame(width: 56, height: 56)
-                    if let thumbnail = frame.thumbnail {
-                        Image(nsImage: thumbnail)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 56, height: 56)
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
-                    } else if frame.isLoadingThumbnail {
-                        ProgressView()
-                            .controlSize(.small)
-                    } else {
-                        Image(systemName: "photo")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                Text(frame.name)
-                    .font(.caption)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                    .foregroundStyle(.primary)
-                Spacer(minLength: 0)
+        if frames.isEmpty {
+            ContentUnavailableView {
+                Label("No Frames", systemImage: "film")
+            } description: {
+                Text("Open a folder or file to see frames.")
             }
-            .padding(6)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(cellBackground, in: RoundedRectangle(cornerRadius: 6))
-            .overlay {
-                if isSecondarySelected {
-                    RoundedRectangle(cornerRadius: 6)
-                        .strokeBorder(Color.accentColor.opacity(0.55), lineWidth: 2)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            List(selection: selection) {
+                ForEach(frames) { frame in
+                    FilmStripRow(
+                        name: frame.name,
+                        thumbnail: frame.thumbnail,
+                        isLoadingThumbnail: frame.isLoadingThumbnail
+                    )
+                    .tag(frame.id)
                 }
             }
-            .contentShape(RoundedRectangle(cornerRadius: 6))
+            .listStyle(.sidebar)
+            .accessibilityIdentifier("negSwift.filmStrip")
         }
-        .buttonStyle(.plain)
     }
 
-    private var cellBackground: Color {
-        if isPrimary {
-            return Color.accentColor.opacity(0.18)
+    private var selection: Binding<Set<UUID>> {
+        Binding(
+            get: { selectedIDs },
+            set: { newValue in
+                guard newValue != selectedIDs, !newValue.isEmpty else { return }
+                onSelectionChange(newValue)
+            }
+        )
+    }
+}
+
+private struct FilmStripRow: View {
+    let name: String
+    let thumbnail: NSImage?
+    let isLoadingThumbnail: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(.quaternary)
+                if let thumbnail {
+                    Image(nsImage: thumbnail)
+                        .resizable()
+                        .scaledToFit()
+                        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                } else if isLoadingThumbnail {
+                    ProgressView()
+                        .controlSize(.small)
+                } else {
+                    Image(systemName: "photo")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: 64, height: 64)
+
+            Text(name)
+                .font(.callout)
+                .lineLimit(2)
+                .truncationMode(.middle)
         }
-        if isSecondarySelected {
-            return Color.accentColor.opacity(0.08)
-        }
-        return .clear
+        .padding(.vertical, 2)
     }
 }

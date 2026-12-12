@@ -316,6 +316,21 @@ NegSwift-only (NegPy has no equivalent). Face roll decides the quarter turn; hum
 
 ---
 
+## UI modernization — Phase 1 (layout)
+
+Sidebar is the film strip only; adjustments live in a trailing inspector; window title shows the frame. No engine or protocol change.
+
+- [x] Automated: set-based film strip selection keeps the primary while it stays selected, promotes the first added frame otherwise, ignores empty sets (`EngineSessionFilmStripSelectionTests`)
+- [x] Human: film strip thumbnails appear (spinner while loading)
+- [ ] Human: click, ⌘-click, ⇧-click and arrow keys select frames; batch export "selected" uses that selection
+- [x] Human: Open Folder… / Open File… sit at the top of the sidebar with and without frames loaded
+- [ ] Human: inspector sections (Process Mode, Crop & Rotate, Repair, Tone, Color) collapse and expand; state survives relaunch
+- [x] Human: Auto Density / Auto Grade are compact checkboxes, matching the slider labels
+- [ ] Human: toolbar button and ⌃⌘I hide and show the inspector; window title shows frame name and "n of N · process mode"
+- [ ] Human: new window opens at 1440×900
+
+---
+
 ## Native Swift engine (S0–S15)
 
 Swift is the default **app** backend (M16). Parity A/B uses `make compare-*` scripts or a **NegSwift-Python** build on the **same** named scan, then the checks below. Do not fail a vertical for items listed under **Still wrong** in the native-engine plan. Do not compare Swift-at-S4 to Python-at-app-defaults (autos + sharpen on) — that is S5+S8.

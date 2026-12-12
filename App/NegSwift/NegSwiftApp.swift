@@ -28,7 +28,7 @@ struct NegSwiftApp: App {
                 showAbout: $showAbout,
                 commandBridge: commandBridge
             )
-                .frame(minWidth: 900, minHeight: 600)
+                .frame(minWidth: 1000, minHeight: 640)
                 .defaultAppStorage(AppPreferencesStorage.defaults)
                 .onAppear {
                     AppMetadata.syncApplicationIcon()
@@ -46,7 +46,10 @@ struct NegSwiftApp: App {
                     Task { await engineSession.flushPendingSaves() }
                 }
         }
+        .defaultSize(width: 1440, height: 900)
         .commands {
+            InspectorCommands()
+
             CommandGroup(replacing: .appInfo) {
                 Button("About NegSwift") {
                     showAbout = true

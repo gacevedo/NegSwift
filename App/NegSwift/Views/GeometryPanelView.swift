@@ -10,7 +10,7 @@ struct GeometryPanelView: View {
     @Binding var isExpanded: Bool
 
     var body: some View {
-        SidebarSection(title: "Crop & Rotate", isExpanded: $isExpanded) {
+        InspectorSection(title: "Crop & Rotate", isExpanded: $isExpanded) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 4) {
                     cropToolButton
@@ -62,7 +62,9 @@ struct GeometryPanelView: View {
 
             if session.currentEdit.autoExposure {
                 Toggle("Apply Auto Density while cropping", isOn: autoDensityUsesCropBinding)
+                    .toggleStyle(.checkbox)
                     .controlSize(.small)
+                    .font(.caption)
             }
 
             Button("Reset Crop Box") {
@@ -167,7 +169,9 @@ struct GeometryPanelView: View {
 }
 
 #Preview {
-    GeometryPanelView(session: .preview, isExpanded: .constant(true))
-        .padding()
-        .frame(width: 280)
+    Form {
+        GeometryPanelView(session: .preview, isExpanded: .constant(true))
+    }
+    .formStyle(.grouped)
+    .frame(width: 300)
 }

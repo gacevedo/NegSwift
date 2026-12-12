@@ -10,9 +10,6 @@ struct ProcessModePickerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Process mode")
-                .font(.subheadline.weight(.semibold))
-
             HStack(spacing: 8) {
                 Picker("Process", selection: processModeBinding) {
                     ForEach(ProcessMode.allCases) { mode in

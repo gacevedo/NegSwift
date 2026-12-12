@@ -10,7 +10,7 @@ struct ScratchPanelView: View {
     @Binding var isExpanded: Bool
 
     var body: some View {
-        SidebarSection(title: "Repair", isExpanded: $isExpanded) {
+        InspectorSection(title: "Repair", isExpanded: $isExpanded) {
             VStack(alignment: .leading, spacing: 12) {
                 SidebarSwitchRow(
                     title: "Scratch Tool",
@@ -123,7 +123,9 @@ struct ScratchPanelView: View {
 }
 
 #Preview {
-    ScratchPanelView(session: .preview, isExpanded: .constant(true))
-        .padding()
-        .frame(width: 280)
+    Form {
+        ScratchPanelView(session: .preview, isExpanded: .constant(true))
+    }
+    .formStyle(.grouped)
+    .frame(width: 300)
 }

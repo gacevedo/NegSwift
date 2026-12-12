@@ -617,13 +617,11 @@ public struct NativePipeline: Sendable {
         defer {
             PipelineStats.record(.export, milliseconds: (CFAbsoluteTimeGetCurrent() - start) * 1000)
         }
-        let printLongEdge = settings.resolutionMode == .targetPx ? settings.targetLongEdgePx : nil
-        var buffer = try renderPrint(
+        var buffer = try renderExportPrint(
             path: path,
-            longEdgePx: printLongEdge,
             processMode: processMode,
             config: config,
-            previewPass: .settled
+            settings: settings
         )
         if settings.resolutionMode == .targetPx {
             buffer = buffer.sizedToLongEdge(settings.targetLongEdgePx)
@@ -649,6 +647,50 @@ public struct NativePipeline: Sendable {
         }
         try ImageCoding.writeData(data, to: dest)
         return (dest.resolvingSymlinksInPath(), buffer.width, buffer.height, settings.format.rawValue)
+    }
+
+    /// Export print before the final ``target_px`` resize. The decode edge caps the
+    /// *uncropped* frame, so crop and rotation shrink the print below the target. A short
+    /// print renders again at a larger decode edge (full-res last), so the final resize
+    /// only downsamples unless the cropped source itself is smaller than the target.
+    func renderExportPrint(
+        path: String,
+        processMode: FilmProcessMode?,
+        config: PrintConfig,
+        settings: NativeExportSettings
+    ) throws -> LinearRGBBuffer {
+        guard settings.resolutionMode == .targetPx else {
+            return try renderPrint(
+                path: path,
+                longEdgePx: nil,
+                processMode: processMode,
+                config: config,
+                previewPass: .settled
+            )
+        }
+        let target = settings.targetLongEdgePx
+        var edge: Int? = target
+        while true {
+            let buffer = try renderPrint(
+                path: path,
+                longEdgePx: edge,
+                processMode: processMode,
+                config: config,
+                previewPass: .settled
+            )
+            guard let requested = edge, buffer.longEdge < target, buffer.longEdge > 0 else {
+                return buffer
+            }
+            // Rounding in crop/rotate can leave the print a pixel short; the margin avoids a third pass.
+            // A RAW half-size decode can still be short after one rescale; full-res is then the only option.
+            let scaled = Int((Double(requested) * Double(target) / Double(buffer.longEdge)).rounded(.up)) + 8
+            let source = probeSource(at: path).map { max($0.width, $0.height) }
+            if requested != target || scaled <= requested || source.map({ scaled >= $0 }) == true {
+                edge = nil
+            } else {
+                edge = scaled
+            }
+        }
     }
 
     public func writeLinearF32(path: String, to outURL: URL) throws -> (width: Int, height: Int) {

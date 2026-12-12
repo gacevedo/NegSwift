@@ -130,6 +130,21 @@ struct ExportTests {
         #expect(sized.width * sized.height < full.width * full.height)
     }
 
+    @Test func exportTargetLongEdgeNeverUpscalesACroppedPrint() throws {
+        let frame = try writeSizingTIFF(width: 1024, height: 768)
+        defer { try? FileManager.default.removeItem(at: frame) }
+        var cropped = sizedPrintConfig
+        cropped.cropRect = NormalizedCropRect(x1: 0.25, y1: 0.25, x2: 0.75, y2: 0.75)
+        cropped.autoDensityUsesCrop = false
+        let print = try NativePipeline().renderExportPrint(
+            path: frame.path,
+            processMode: .colorNegative,
+            config: cropped,
+            settings: NativeExportSettings(format: .jpeg, resolutionMode: .targetPx, targetLongEdgePx: 400)
+        )
+        #expect(print.longEdge >= 400)
+    }
+
     @Test func protocolExportMatchesPythonContract() throws {
         let frame = try writeProtocolTIFF()
         let dest = FileManager.default.temporaryDirectory

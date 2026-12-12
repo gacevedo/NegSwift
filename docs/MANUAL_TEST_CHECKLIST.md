@@ -486,7 +486,7 @@ S13a–m (slider reprints + one decode + Accelerate + splash/thumbs + progressiv
 - [x] S13j human: import 20+ TIFFs stays responsive; clicking frame B cancels queued thumbs
 - [x] S13k: processed-preview disk cache + longer-lived working sets (`ProcessedPreviewDiskCacheTests`); look unchanged vs S8 on cache hit
 - [x] S13k human: quit/reopen same folder restores canvas without a full decode when the sidecar is unchanged; look unchanged
-- [x] S13m: `target_px` export prints at `export_target_long_edge_px` (not full-res then shrink); reuses preview linear / reprint cache when export edge ≤ preview edge; `native_export_ms` in `NEGSWIFT_PERF_LOG` (`make compare-s9-target` / `ExportPerfTests`)
+- [x] S13m: `target_px` export prints at `export_target_long_edge_px` (not full-res then shrink); a cropped print short of the target renders again at a larger decode edge (`ExportTests.exportTargetLongEdgeNeverUpscalesACroppedPrint`); reuses preview linear / reprint cache when export edge ≤ preview edge; `native_export_ms` in `NEGSWIFT_PERF_LOG` (`make compare-s9-target` / `ExportPerfTests`)
 - [x] S13m human: Quick Export / Instagram-sized export on the ~20 MP scan feels in the same class as preview-settled work (no multi-second full-res stall after editing)
 - [ ] S13l: optional — Metal dust / autocrop / histograms only if Instruments still shows those CPU stages hot after S13d–h (profile first; UX knobs were tried and dropped)
 - [ ] Stage timers in `NEGSWIFT_PERF_LOG` / `PipelineStats`: detect, open-autocrop, LibRaw, `areaDownsampled`, Metal upload+download, ColorSync

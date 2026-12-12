@@ -255,7 +255,7 @@ Full-resolution export, or target long-edge downsample.
 }
 ```
 
-`export_resolution_mode` — `"original"` (default) or `"target_px"`. When `"target_px"`, `export_target_long_edge_px` (256–32768) caps the output long edge after the print pipeline. The Python backend uses NegPy `ExportResolutionMode.TARGET_PX`; the Swift backend area-downsamples the rendered buffer.
+`export_resolution_mode` — `"original"` (default) or `"target_px"`. When `"target_px"`, `export_target_long_edge_px` (256–32768) caps the output long edge after the print pipeline. The Python backend uses NegPy `ExportResolutionMode.TARGET_PX`; the Swift backend prints at a decode edge large enough that the cropped print reaches the target, then area-downsamples it.
 
 Lite Swift (S9) honors JPEG/TIFF, sRGB, `original` / `target_px`, and the `stem` / `stem_2` overwrite suffix. Other formats and resolution modes are `INVALID_REQUEST`.
 

@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import NegSwiftEngine
 
 enum ProcessMode: String, CaseIterable, Codable, Sendable, Identifiable {
     case c41 = "Color Negative"
@@ -82,6 +83,9 @@ struct FrameEditState: Equatable, Codable, Sendable {
     var manualHealStrokes: [HealStroke] = []
     /// NegPy ``manual_dust_size`` — heal brush diameter at HEAL_SIZE_REF scale.
     var manualDustSize: Int = EditControlDefaults.manualDustSize
+    /// Roll baseline, roll Cast average and manual D-min/D-max from a NegPy desktop sidecar (M18).
+    /// Read-only in the lite shell: not encoded, so a save keeps the stored keys unchanged.
+    var roll = RollBaselineConfig()
 
     var hasCrop: Bool { manualCropRect != nil }
 
@@ -164,7 +168,8 @@ struct FrameEditState: Equatable, Codable, Sendable {
         autoOrient: Bool = true,
         autoOrientChecked: Bool = false,
         manualHealStrokes: [HealStroke] = [],
-        manualDustSize: Int = EditControlDefaults.manualDustSize
+        manualDustSize: Int = EditControlDefaults.manualDustSize,
+        roll: RollBaselineConfig = RollBaselineConfig()
     ) {
         self.processMode = processMode
         self.density = density
@@ -199,6 +204,7 @@ struct FrameEditState: Equatable, Codable, Sendable {
         self.autoOrientChecked = autoOrientChecked
         self.manualHealStrokes = manualHealStrokes
         self.manualDustSize = manualDustSize
+        self.roll = roll
     }
 
     init(from decoder: Decoder) throws {
@@ -370,7 +376,8 @@ struct FrameEditState: Equatable, Codable, Sendable {
             autoOrient: bool(config["negswift_auto_orient"], default: false),
             autoOrientChecked: bool(config["negswift_auto_orient_checked"], default: false),
             manualHealStrokes: HealStroke.fromFlatValue(config["manual_heal_strokes"]),
-            manualDustSize: int(config["manual_dust_size"], default: EditControlDefaults.manualDustSize)
+            manualDustSize: int(config["manual_dust_size"], default: EditControlDefaults.manualDustSize),
+            roll: RollBaselineConfig.fromFlat(config)
         )
     }
 

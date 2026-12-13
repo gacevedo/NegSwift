@@ -436,6 +436,27 @@ struct NativeEngineBackendTests {
         #expect(mapped.printConfig.healStrokes[0].points[0].y == 0.55)
     }
 
+    /// M18: a desktop Roll Analysis sidecar reaches the native print, and a lite save does not write it.
+    @Test func printInputsForwardsRollBaselineFromSidecar() throws {
+        let edit = FrameEditState.fromFlatConfig([
+            "use_luma_average": true,
+            "use_color_average": true,
+            "locked_floors": [-1.1, -0.95, -0.7],
+            "locked_ceils": [-0.2, -0.15, -0.05],
+            "use_cast_average": true,
+            "locked_neutral_axis": [[-0.6, -0.55, -0.4], [-1.0, -0.92, -0.75], NSNull(), 0.8, 0.7] as [Any],
+        ])
+        let roll = NativeEngineBackend.printInputs(from: edit).printConfig.roll
+        #expect(roll.useLumaAverage && roll.useColorAverage && roll.useCastAverage)
+        #expect(roll.isLockedInitialized)
+        #expect(roll.lockedCeils == [-0.2, -0.15, -0.05])
+        #expect(roll.lockedNeutralAxis?.weight == 0.7)
+
+        let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(edit)) as? [String: Any]
+        #expect(encoded?["locked_floors"] == nil)
+        #expect(encoded?["use_luma_average"] == nil)
+    }
+
     @Test func normalizedRenderSkipsEncodedPNG() async throws {
         let backend = NativeEngineBackend()
         let result = try await backend.render(

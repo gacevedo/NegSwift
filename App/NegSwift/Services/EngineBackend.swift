@@ -603,6 +603,7 @@ actor NativeEngineBackend: EngineBackend {
         printConfig.dustRemove = config.dustRemove
         printConfig.dustThreshold = Float(config.dustThreshold)
         printConfig.dustSize = max(1, config.dustSize)
+        printConfig.roll = config.roll
         printConfig = printConfig.applyingMeteringRemap()
         let processMode = FilmProcessMode(rawValue: config.processMode.rawValue) ?? .colorNegative
         return (processMode, printConfig)

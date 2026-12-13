@@ -1,6 +1,6 @@
 .PHONY: sync lint format test test-engine test-swift test-native-engine \
 	compare-engines compare-linear-decode compare-s4a compare-s4b compare-s5 compare-s6 \
-	compare-s8 compare-s9 compare-s9-target compare-s10b compare-s11 compare-s12 compare-s15 compare-s13 compare-s14 \
+	compare-s8 compare-s9 compare-s9-target compare-s10b compare-s11 compare-s12 compare-s15 compare-s13 compare-s14 compare-m18 \
 	compare-s13l-dust \
 	test-s7-stdio test-s9-stdio test-s10a-stdio test-s10b-stdio test-s11-stdio bench-engine bench-native \
 	build-app build-app-python build-release bundle-libraw-in-release-app \
@@ -99,6 +99,10 @@ compare-s11: sync
 
 compare-s15: sync
 	cd Engine && uv run python scripts/compare_s15_skew.py
+
+# M18: roll baseline / Cast average / manual D-min/D-max from a NegPy sidecar.
+compare-m18: sync
+	cd Engine && uv run python scripts/compare_m18_renders.py
 
 # S11: autocrop detect-once against Swift serve --stdio.
 test-s11-stdio: test-native-engine

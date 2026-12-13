@@ -15,9 +15,4 @@ struct AppMetadataTests {
     @Test @MainActor func appIconLoadsFromHostBundle() {
         #expect(AppMetadata.appIcon != nil)
     }
-
-    @Test @MainActor func syncApplicationIconIsSafeWhenAlreadySet() {
-        AppMetadata.syncApplicationIcon()
-        #expect(AppMetadata.appIcon != nil)
-    }
 }

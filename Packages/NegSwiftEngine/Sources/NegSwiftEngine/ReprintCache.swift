@@ -105,6 +105,7 @@ final class ReprintCache: @unchecked Sendable {
             "\(config.convergeH)",
             "\(config.castRemovalStrength)",
             processMode?.rawValue ?? "auto",
+            config.roll.cacheKey,
         ].joined(separator: "|")
     }
 

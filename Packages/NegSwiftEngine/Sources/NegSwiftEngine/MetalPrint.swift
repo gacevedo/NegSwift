@@ -79,22 +79,20 @@ public enum MetalPrint: Sendable {
         guard MetalDevice.isAvailable else { return nil }
         let remapped = config.applyingMeteringRemap()
         let resolvedBounds: LogNegativeBounds
+        var anchorBounds: LogNegativeBounds?
         if let bounds {
             resolvedBounds = bounds
         } else {
-            let region = remapped.resolvedAnalysisRegion()
-            resolvedBounds = LogNormalization.analyzeBounds(
-                linear: linear,
-                processMode: processMode,
-                analysisBuffer: region.buffer,
-                analysisRect: region.rect
-            )
+            let picked = RollBaseline.resolveBounds(linear: linear, processMode: processMode, config: remapped)
+            resolvedBounds = picked.final
+            anchorBounds = picked.anchor
         }
         let resolvedParams = params ?? PhotometricPrint.resolvePixelParams(
             linear: linear,
             bounds: resolvedBounds,
             processMode: processMode,
-            config: remapped
+            config: remapped,
+            anchorBounds: anchorBounds
         )
         return run(
             linear: linear,

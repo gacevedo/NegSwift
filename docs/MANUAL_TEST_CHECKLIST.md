@@ -316,6 +316,17 @@ NegSwift-only (NegPy has no equivalent). Face roll decides the quarter turn; hum
 
 ---
 
+## M18 — Roll-average parity
+
+- [x] Automated: bounds selection matches NegPy 0.71.1 `resolve_bounds_detailed` / `luma_source_bounds` (luma only, color only, both, zero locked values, manual D-min/D-max) and the Cast average blend matches `blend_neutral_axis` (`RollBaselineTests`)
+- [x] Automated: roll keys reach the in-process print from a sidecar and a lite save leaves them alone (`printInputsForwardsRollBaselineFromSidecar`, `rollKeysSurviveSave`); they are in the analysis and disk-cache keys
+- [x] Automated oracle: `make compare-m18` — Swift vs Python MAE on a synthetic C-41 negative at the S8 pin (off, luma, color, both + Cast average, manual D-min/D-max)
+- [ ] Human: run Roll Analysis (Luma + Color) on a folder in NegPy desktop 0.71, open the same folder in NegSwift; frames match desktop, including a sunset or snow frame
+- [ ] Human: the same with Cast average on (C-41); frames match desktop
+- [ ] Human: edit Density on a roll-averaged frame, quit, open in desktop; the roll keys are unchanged and the frame still uses the roll average
+
+---
+
 ## UI modernization — Phase 1 (layout)
 
 Sidebar is the film strip only; adjustments live in a trailing inspector; window title shows the frame. No engine or protocol change.

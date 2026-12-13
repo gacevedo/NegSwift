@@ -54,6 +54,7 @@ make compare-s12                           # S12: CPU-vs-Metal MAE on used WGSL 
 make compare-s13                           # S13a–k: reprint + geometry + decode reuse + Accelerate + splash/thumbs + progressive paint + GPU present + RAW PPG + queue/prefetch + disk preview cache
 make compare-s14                           # S14: RAW linear + S8 MAE (synthetic DNG; skip-if-missing locals)
 make compare-s15                           # S15: Square First angle vs NegPy squared_geometry (rotation only)
+make compare-m18                           # M18: MAE with a NegPy roll baseline / Cast average / manual D-min/D-max
 make compare-s9                            # S9: Python vs Swift export dimensions
 make compare-s9-target                     # S13m: Python vs Swift target_px export MAE
 make test-s9-stdio                         # S9: test_export.py against Swift serve --stdio
@@ -104,7 +105,7 @@ Work incrementally per **`PLAN.md`**. Each milestone must be **manually testable
 | **M15** | **Done** — Zone tone controls (shadows/highlights density + split grade) |
 | **M16** | **Done** — Build-time engine selection; Swift default — [docs/ENGINE_SELECTION.md](docs/ENGINE_SELECTION.md) |
 | **M17** | **In** (automated) — Auto-orient people upright (Vision face roll, NegSwift-only) |
-| **M18** | **Planned** — Roll-average parity (render NegPy desktop roll baselines) |
+| **M18** | **In** (automated) — Roll-average parity: renders NegPy desktop roll baselines, Cast average, manual D-min/D-max; human rows open |
 | **M19** | **Planned** — Match frames on this roll (lite Roll Analysis; needs M18) |
 | **S0–S15** | Native Swift engine — **S13 automated done** (optional S13l; human rows open). S13m export perf is in. S14 RAW look is in. S15 Square First (auto straighten, rotation only) is in. Checklist § S0–S15 |
 

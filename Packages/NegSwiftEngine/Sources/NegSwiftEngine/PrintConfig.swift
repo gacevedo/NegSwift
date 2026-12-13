@@ -89,6 +89,8 @@ public struct PrintConfig: Sendable, Equatable {
     public var dustThreshold: Float
     /// Detection window in film-footprint px. NegPy default `4`.
     public var dustSize: Int
+    /// Roll baseline, roll Cast average and manual D-min/D-max from a NegPy sidecar (M18).
+    public var roll = RollBaselineConfig()
 
     public init(
         density: Float = 1,
@@ -285,6 +287,7 @@ public struct PrintConfig: Sendable, Equatable {
         if let v = Self.boolValue(overrides["dust_remove"]) { copy.dustRemove = v }
         if let v = Self.floatValue(overrides["dust_threshold"]) { copy.dustThreshold = v }
         if let v = Self.intValue(overrides["dust_size"]) { copy.dustSize = max(1, v) }
+        copy.roll.merge(overrides)
         return copy.applyingMeteringRemap(from: overrides)
     }
 

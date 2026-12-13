@@ -67,28 +67,33 @@ public enum PhotometricPrint: Sendable {
     ) -> LinearRGBBuffer {
         let resolved = config.applyingMeteringRemap()
         let region = resolved.resolvedAnalysisRegion()
-        let bounds = LogNormalization.analyzeBounds(
-            linear: linear,
-            processMode: processMode,
-            analysisBuffer: region.buffer,
-            analysisRect: region.rect
-        )
+        let picked = RollBaseline.resolveBounds(linear: linear, processMode: processMode, config: resolved)
         let normalized = LogNormalization.process(
             linear: linear,
             processMode: processMode,
             analysisBuffer: region.buffer,
             analysisRect: region.rect,
-            bounds: bounds
+            bounds: picked.final
         )
-        return applyPrint(normalized: normalized, linear: linear, bounds: bounds, processMode: processMode, config: resolved)
+        return apply(normalized: normalized, params: resolvePixelParams(
+            linear: linear,
+            bounds: picked.final,
+            processMode: processMode,
+            config: resolved,
+            anchorBounds: picked.anchor
+        ))
     }
 
+    /// `bounds` is the final mix (luma range, neutral axis); `anchorBounds` is the luma source the
+    /// anchor, shadow and highlight meters read (NegPy `luma_source_bounds`), `bounds` when nil.
     public static func analyzeMetering(
         linear: LinearRGBBuffer,
         bounds: LogNegativeBounds,
+        anchorBounds: LogNegativeBounds? = nil,
         processMode: FilmProcessMode,
         config: PrintConfig
     ) -> MeteringAnalysis {
+        let meterBounds = anchorBounds ?? bounds
         let region = config.resolvedAnalysisRegion()
         let grid = CastMetering.analysisGrid(
             linear: linear,
@@ -99,6 +104,9 @@ public enum PhotometricPrint: Sendable {
         var axis: NeutralAxisRefs?
         if processMode != .bwNegative, strength > 0 {
             axis = CastMetering.measureNeutralAxis(grid: grid, bounds: bounds)
+            if let pooled = config.roll.pooledNeutralAxis(for: processMode) {
+                axis = RollBaseline.blend(own: axis, pooled: pooled)
+            }
             strength = CastMetering.effectiveStrength(strength, confidence: axis?.confidence)
         }
         if processMode == .bwNegative {
@@ -110,16 +118,16 @@ public enum PhotometricPrint: Sendable {
             strength: strength,
             axis: axis,
             meteredAnchor: config.autoExposure
-                ? ExposureMetering.measureAnchorFromLog(grid, bounds: bounds)
+                ? ExposureMetering.measureAnchorFromLog(grid, bounds: meterBounds)
                 : nil,
             texturalRange: config.autoNormalizeContrast
                 ? ExposureMetering.measureTexturalRangeFromLog(grid)
                 : nil,
             shadowPoint: config.autoNormalizeContrast
-                ? ExposureMetering.measureShadowPointFromLog(grid, bounds: bounds)
+                ? ExposureMetering.measureShadowPointFromLog(grid, bounds: meterBounds)
                 : nil,
             highlightPoint: config.autoNormalizeContrast
-                ? ExposureMetering.measureHighlightPointFromLog(grid, bounds: bounds)
+                ? ExposureMetering.measureHighlightPointFromLog(grid, bounds: meterBounds)
                 : nil
         )
     }
@@ -129,11 +137,13 @@ public enum PhotometricPrint: Sendable {
         bounds: LogNegativeBounds,
         processMode: FilmProcessMode,
         config: PrintConfig,
-        analysis: MeteringAnalysis? = nil
+        analysis: MeteringAnalysis? = nil,
+        anchorBounds: LogNegativeBounds? = nil
     ) -> PixelParams {
         let meters = analysis ?? analyzeMetering(
             linear: linear,
             bounds: bounds,
+            anchorBounds: anchorBounds,
             processMode: processMode,
             config: config
         )

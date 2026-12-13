@@ -348,19 +348,15 @@ public struct NativePipeline: Sendable {
             mode = processMode ?? ProcessDetect.detectLite(oriented)
             PipelineStats.increment(.analyze)
             let remapped = armed.config.applyingMeteringRemap()
-            let region = remapped.resolvedAnalysisRegion()
-            bounds = PipelineStats.measure(.analyze) {
-                LogNormalization.analyzeBounds(
-                    linear: oriented,
-                    processMode: mode,
-                    analysisBuffer: region.buffer,
-                    analysisRect: region.rect
-                )
+            let picked = PipelineStats.measure(.analyze) {
+                RollBaseline.resolveBounds(linear: oriented, processMode: mode, config: remapped)
             }
+            bounds = picked.final
             analysis = PipelineStats.measure(.analyze) {
                 PhotometricPrint.analyzeMetering(
                     linear: oriented,
-                    bounds: bounds,
+                    bounds: picked.final,
+                    anchorBounds: picked.anchor,
                     processMode: mode,
                     config: remapped
                 )

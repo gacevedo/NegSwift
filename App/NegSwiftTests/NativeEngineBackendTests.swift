@@ -111,7 +111,15 @@ struct NativeEngineBackendTests {
 
     @Test func detectSkipsWhenSidecarPresent() async throws {
         let backend = NativeEngineBackend()
-        let result = try await backend.detectProcessMode(path: sampleTIFFPath, force: false)
+        let dest = FileManager.default.temporaryDirectory
+            .appendingPathComponent("negswift-detect-skip-\(UUID().uuidString).tif")
+        try FileManager.default.copyItem(at: URL(fileURLWithPath: sampleTIFFPath), to: dest)
+        defer {
+            try? FileManager.default.removeItem(at: dest)
+            try? FileManager.default.removeItem(at: SidecarLocator.url(forScanPath: dest.path))
+        }
+        _ = try await backend.saveConfig(path: dest.path, config: FrameEditState())
+        let result = try await backend.detectProcessMode(path: dest.path, force: false)
         #expect(result.skipped == true)
         #expect(result.reason == "has_sidecar")
     }

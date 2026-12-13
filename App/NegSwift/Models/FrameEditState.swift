@@ -319,9 +319,9 @@ struct FrameEditState: Equatable, Codable, Sendable {
             try container.encode(autoCropEnabled, forKey: .cropFromAuto)
             try container.encode("", forKey: .cropDetectKey)
         }
-        if !manualHealStrokes.isEmpty {
-            try container.encode(manualHealStrokes, forKey: .manualHealStrokes)
-        }
+        // Always state the strokes, also when empty: heal append/undo and save merge onto the
+        // sidecar, so a left-out key brings back strokes that undo removed.
+        try container.encode(manualHealStrokes, forKey: .manualHealStrokes)
         if manualDustSize != EditControlDefaults.manualDustSize {
             try container.encode(manualDustSize, forKey: .manualDustSize)
         }

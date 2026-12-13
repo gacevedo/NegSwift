@@ -436,6 +436,40 @@ struct NativeEngineBackendTests {
         #expect(mapped.printConfig.healStrokes[0].points[0].y == 0.55)
     }
 
+    /// Undo of the only heal must stick: a later append and a save must not restore it from the sidecar.
+    @Test func undoOfOnlyHealDoesNotComeBackFromSidecar() async throws {
+        let backend = NativeEngineBackend()
+        let dest = FileManager.default.temporaryDirectory
+            .appendingPathComponent("negswift-heal-undo-\(UUID().uuidString).tif")
+        try FileManager.default.copyItem(at: URL(fileURLWithPath: sampleTIFFPath), to: dest)
+        defer {
+            try? FileManager.default.removeItem(at: dest)
+            try? FileManager.default.removeItem(at: SidecarLocator.url(forScanPath: dest.path))
+        }
+
+        var edit = FrameEditState()
+        let first = try await backend.appendHealStroke(
+            path: dest.path, points: [[0.25, 0.5], [0.75, 0.5]], brushSize: 6, config: edit
+        )
+        edit.manualHealStrokes = first.manualHealStrokes
+        _ = try await backend.saveConfig(path: dest.path, config: edit)
+
+        let undo = try await backend.undoLastHeal(path: dest.path, config: edit)
+        #expect(undo.manualHealStrokes.isEmpty)
+        edit.manualHealStrokes = undo.manualHealStrokes
+        _ = try await backend.saveConfig(path: dest.path, config: edit)
+        let saved = try await backend.loadConfig(path: dest.path)
+        if case let .array(strokes) = saved.config["manual_heal_strokes"] {
+            #expect(strokes.isEmpty)
+        }
+
+        let second = try await backend.appendHealStroke(
+            path: dest.path, points: [[0.5, 0.25], [0.5, 0.75]], brushSize: 6, config: edit
+        )
+        #expect(second.manualHealStrokes.count == 1)
+        #expect(second.strokeIndex == 0)
+    }
+
     /// M18: a desktop Roll Analysis sidecar reaches the native print, and a lite save does not write it.
     @Test func printInputsForwardsRollBaselineFromSidecar() throws {
         let edit = FrameEditState.fromFlatConfig([

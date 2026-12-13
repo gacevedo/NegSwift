@@ -12,14 +12,14 @@ final class NegSwiftFunctionalUITests: NegSwiftUITestCase {
     }
 
     func testImportScanViaLaunchHook() throws {
-        relaunch(importPath: Self.fixtureScanURL.path)
+        try relaunch(importPath: Self.makeTemporaryScanCopy().path)
         try waitForEngineReady()
         try waitForImportComplete()
     }
 
     func testQuickExportWritesJPEG() throws {
         let exportDir = try Self.makeTemporaryExportDirectory()
-        relaunch(importPath: Self.fixtureScanURL.path, exportDir: exportDir.path)
+        try relaunch(importPath: Self.makeTemporaryScanCopy().path, exportDir: exportDir.path)
         try waitForEngineReady()
         try waitForImportComplete()
 
@@ -41,7 +41,7 @@ final class NegSwiftFunctionalUITests: NegSwiftUITestCase {
     }
 
     func testExportSheetOpens() throws {
-        relaunch(importPath: Self.fixtureScanURL.path)
+        try relaunch(importPath: Self.makeTemporaryScanCopy().path)
         try waitForEngineReady()
         try waitForImportComplete()
 
@@ -75,7 +75,7 @@ final class NegSwiftFunctionalUITests: NegSwiftUITestCase {
     }
 
     func testDropSingleFileViaLaunchHook() throws {
-        relaunch(dropPaths: [Self.fixtureScanURL.path])
+        try relaunch(dropPaths: [Self.makeTemporaryScanCopy().path])
         try waitForEngineReady()
         try waitForImportComplete()
     }

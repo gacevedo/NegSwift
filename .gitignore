@@ -34,3 +34,6 @@ App/build/
 
 # Copied into the app bundle by `make build-app` (source: repo root)
 App/NegSwift/Legal/
+
+# UI test fixtures: the app writes sidecars next to opened scans; tests open temp copies
+App/NegSwiftUITests/Fixtures/*.negpy

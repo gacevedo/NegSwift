@@ -209,6 +209,8 @@ class NegSwiftUITestCase: XCTestCase {
             .deletingLastPathComponent() // repo root
     }
 
+    /// Read-only source scan. Never pass it to the app: the app writes a `.negpy` sidecar next to
+    /// any scan it opens. Open `makeTemporaryScanCopy()` instead.
     static var fixtureScanURL: URL {
         let repoFixture = repoRoot.appendingPathComponent("App/NegSwiftUITests/Fixtures/sample.tif")
         if FileManager.default.fileExists(atPath: repoFixture.path) {
@@ -222,6 +224,13 @@ class NegSwiftUITestCase: XCTestCase {
             return bundled
         }
         preconditionFailure("Fixtures/sample.tif missing — expected at \(repoFixture.path)")
+    }
+
+    /// A fresh copy of the fixture scan in its own temporary folder, so each test starts with no sidecar.
+    static func makeTemporaryScanCopy() throws -> URL {
+        let destination = try makeTemporaryFolder(name: "scan").appendingPathComponent("sample.tif")
+        try FileManager.default.copyItem(at: fixtureScanURL, to: destination)
+        return destination
     }
 
     static func makeTemporaryScanFolder(fileCount: Int) throws -> URL {

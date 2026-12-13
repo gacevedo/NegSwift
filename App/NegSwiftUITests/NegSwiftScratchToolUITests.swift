@@ -15,7 +15,7 @@ final class NegSwiftScratchToolUITests: NegSwiftUITestCase {
     ]
 
     func testScratchToolToggleShowsControls() throws {
-        relaunch(importPath: Self.fixtureScanURL.path)
+        try relaunch(importPath: Self.makeTemporaryScanCopy().path)
         try waitForEngineReady()
         try waitForImportComplete()
 
@@ -26,7 +26,7 @@ final class NegSwiftScratchToolUITests: NegSwiftUITestCase {
     }
 
     func testScratchToolShiftShortcutToggles() throws {
-        relaunch(importPath: Self.fixtureScanURL.path)
+        try relaunch(importPath: Self.makeTemporaryScanCopy().path)
         try waitForEngineReady()
         try waitForImportComplete()
 
@@ -43,7 +43,7 @@ final class NegSwiftScratchToolUITests: NegSwiftUITestCase {
     }
 
     func testScratchPolylineFinishViaEnter() throws {
-        relaunch(importPath: Self.fixtureScanURL.path, scratchSeedPoints: twoPointSeed)
+        try relaunch(importPath: Self.makeTemporaryScanCopy().path, scratchSeedPoints: twoPointSeed)
         try waitForEngineReady()
         try waitForImportComplete()
 
@@ -58,7 +58,7 @@ final class NegSwiftScratchToolUITests: NegSwiftUITestCase {
     }
 
     func testScratchPolylineFinishViaInspectorButton() throws {
-        relaunch(importPath: Self.fixtureScanURL.path, scratchSeedPoints: twoPointSeed)
+        try relaunch(importPath: Self.makeTemporaryScanCopy().path, scratchSeedPoints: twoPointSeed)
         try waitForEngineReady()
         try waitForImportComplete()
 
@@ -70,7 +70,7 @@ final class NegSwiftScratchToolUITests: NegSwiftUITestCase {
     }
 
     func testScratchClearRemovesInProgressPoints() throws {
-        relaunch(importPath: Self.fixtureScanURL.path, scratchSeedPoints: [CGPoint(x: 0.5, y: 0.5)])
+        try relaunch(importPath: Self.makeTemporaryScanCopy().path, scratchSeedPoints: [CGPoint(x: 0.5, y: 0.5)])
         try waitForEngineReady()
         try waitForImportComplete()
 
@@ -82,7 +82,7 @@ final class NegSwiftScratchToolUITests: NegSwiftUITestCase {
     }
 
     func testScratchToolRestoresCursorOverSidebarAtMaxZoom() throws {
-        relaunch(importPath: Self.fixtureScanURL.path, canvasZoomToMax: true)
+        try relaunch(importPath: Self.makeTemporaryScanCopy().path, canvasZoomToMax: true)
         try waitForEngineReady()
         try waitForImportComplete()
         try waitForCanvasZoomApplied()

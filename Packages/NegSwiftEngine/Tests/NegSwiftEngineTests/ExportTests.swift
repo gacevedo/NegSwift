@@ -162,7 +162,8 @@ struct ExportTests {
         let result = jpeg["result"] as? [String: Any]
         let outPath = result?["output_path"] as? String
         #expect(outPath?.hasSuffix(".jpg") == true)
-        #expect((result?["width"] as? NSNumber)?.intValue == 8)
+        // Default Crop Offset 1 insets the uncropped 8 px frame: int(8 - 8 / 1600) = 7, as NegPy.
+        #expect((result?["width"] as? NSNumber)?.intValue == 7)
         #expect((result?["format"] as? String) == "JPEG")
 
         let again = server.handleMessage(jpegLine)

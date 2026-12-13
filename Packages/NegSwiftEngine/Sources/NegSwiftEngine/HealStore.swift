@@ -56,6 +56,7 @@ public enum HealStore {
             flipHorizontal: config.flipHorizontal,
             flipVertical: config.flipVertical,
             cropRect: config.cropRect,
+            autocropOffset: config.autocropOffset,
             applyCrop: config.applyPixelCrop
         )
         return points.map { pair in

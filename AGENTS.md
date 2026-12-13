@@ -55,6 +55,7 @@ make compare-s13                           # S13a–k: reprint + geometry + deco
 make compare-s14                           # S14: RAW linear + S8 MAE (synthetic DNG; skip-if-missing locals)
 make compare-s15                           # S15: Square First angle vs NegPy squared_geometry (rotation only)
 make compare-m18                           # M18: MAE with a NegPy roll baseline / Cast average / manual D-min/D-max
+make compare-crop-offset                   # Crop Offset (autocrop_offset): inset + metering, with and without a crop
 make compare-s9                            # S9: Python vs Swift export dimensions
 make compare-s9-target                     # S13m: Python vs Swift target_px export MAE
 make test-s9-stdio                         # S9: test_export.py against Swift serve --stdio

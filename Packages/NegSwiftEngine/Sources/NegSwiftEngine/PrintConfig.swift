@@ -297,9 +297,9 @@ public struct PrintConfig: Sendable, Equatable {
             return AnalysisRegion(buffer: 0, rect: analysisRect)
         }
         if let cropRect, cropFromAuto {
-            return AnalysisRegion(buffer: analysisBuffer, rect: cropRect)
+            return AnalysisRegion(buffer: analysisBuffer, rect: cropRect, cropOffsetPx: autocropOffset)
         }
-        return AnalysisRegion(buffer: analysisBuffer, rect: nil)
+        return AnalysisRegion(buffer: analysisBuffer, rect: nil, cropOffsetPx: autocropOffset)
     }
 
     /// Apply `negpy_flat_for_pipeline` when crop / toggle keys are present; keep a

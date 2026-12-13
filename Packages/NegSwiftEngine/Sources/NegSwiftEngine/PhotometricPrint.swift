@@ -98,7 +98,8 @@ public enum PhotometricPrint: Sendable {
         let grid = CastMetering.analysisGrid(
             linear: linear,
             analysisBuffer: region.buffer,
-            analysisRect: region.rect
+            analysisRect: region.rect,
+            cropOffsetPx: region.cropOffsetPx
         )
         var strength = Double(config.castRemovalStrength)
         var axis: NeutralAxisRefs?

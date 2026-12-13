@@ -193,6 +193,67 @@ struct GeometryTests {
         #expect(merged.autocropRatio == "5:4")
         #expect(merged.autocropMode == "film")
     }
+
+    @Test func activeCropROIInsetsTheFullFrameWithNoCrop() {
+        // NegPy apply_margin_to_roi((0, h, 0, w), h, w, offset * long_edge / 1600).
+        #expect(LinearRGBBuffer.activeCropPixelROI(width: 1600, height: 1067, cropRect: nil, offsetPx: 0) == nil)
+        let full = LinearRGBBuffer.activeCropPixelROI(width: 1600, height: 1067, cropRect: nil, offsetPx: 12)
+        #expect(full.map { [$0.x1, $0.y1, $0.x2, $0.y2] } == [12, 12, 1588, 1055])
+        let half = LinearRGBBuffer.activeCropPixelROI(width: 800, height: 534, cropRect: nil, offsetPx: 12)
+        #expect(half.map { [$0.x1, $0.y1, $0.x2, $0.y2] } == [6, 6, 794, 528])
+        let rect = NormalizedCropRect(x1: 0.25, y1: 0.25, x2: 0.75, y2: 0.75)
+        let crop = LinearRGBBuffer.activeCropPixelROI(width: 1600, height: 1600, cropRect: rect, offsetPx: 12)
+        #expect(crop.map { [$0.x1, $0.y1, $0.x2, $0.y2] } == [412, 412, 1188, 1188])
+    }
+
+    @Test func marginNeverTurnsTheROIInsideOut() {
+        let roi = Autocrop.applyMargin(PixelROI(y1: 0, y2: 10, x1: 0, x2: 10), height: 10, width: 10, margin: 20)
+        #expect(roi == PixelROI(y1: 4, y2: 5, x1: 4, x2: 5))
+    }
+
+    @Test func renderPrintInsetsUncroppedFrameByCropOffset() throws {
+        let url = try writeGeometryTIFF(width: 400, height: 300)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let pipeline = NativePipeline()
+        var config = PrintConfig.s5Pin
+        config.autocropOffset = 8
+        let inset = try pipeline.renderPrint(path: url.path, longEdgePx: nil, processMode: .colorNegative, config: config)
+        #expect(inset.width == 396)
+        #expect(inset.height == 296)
+        config.applyPixelCrop = false
+        let full = try pipeline.renderPrint(path: url.path, longEdgePx: nil, processMode: .colorNegative, config: config)
+        #expect(full.width == 400)
+        #expect(full.height == 300)
+    }
+
+    @Test func cropOffsetFeedsMeteringRegionAndAnalysisKey() {
+        var config = PrintConfig.s5Pin
+        config.autocropOffset = 3
+        #expect(config.resolvedAnalysisRegion().cropOffsetPx == 3)
+        var auto = config
+        auto.cropRect = NormalizedCropRect(x1: 0.1, y1: 0.1, x2: 0.9, y2: 0.9)
+        auto.cropFromAuto = true
+        #expect(auto.resolvedAnalysisRegion().cropOffsetPx == 3)
+        var freehand = config
+        freehand.analysisRect = NormalizedCropRect(x1: 0.2, y1: 0.2, x2: 0.8, y2: 0.8)
+        #expect(freehand.resolvedAnalysisRegion().cropOffsetPx == 0)
+        var other = config
+        other.autocropOffset = 4
+        #expect(
+            ReprintCache.analysisKey(bakeKey: "k", config: config, processMode: .colorNegative)
+                != ReprintCache.analysisKey(bakeKey: "k", config: other, processMode: .colorNegative)
+        )
+    }
+
+    @Test func uvGridSlicesByCropOffsetWithNoCrop() {
+        let plain = CoordinateMapping.createUVGrid(sourceWidth: 1600, sourceHeight: 1000)
+        let inset = CoordinateMapping.createUVGrid(sourceWidth: 1600, sourceHeight: 1000, autocropOffset: 10)
+        #expect(inset.width < plain.width)
+        #expect(inset.height < plain.height)
+        let corner = CoordinateMapping.mapClickToRaw(nx: 0, ny: 0, grid: inset)
+        #expect(corner.0 > 0)
+        #expect(corner.1 > 0)
+    }
 }
 
 private func brightestIndex(_ buffer: LinearRGBBuffer) -> (x: Int, y: Int) {

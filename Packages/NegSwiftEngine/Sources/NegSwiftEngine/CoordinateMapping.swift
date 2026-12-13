@@ -44,6 +44,7 @@ public enum CoordinateMapping: Sendable {
         flipHorizontal: Bool = false,
         flipVertical: Bool = false,
         cropRect: NormalizedCropRect? = nil,
+        autocropOffset: Int = 0,
         applyCrop: Bool = true
     ) -> UVGrid {
         let sized = previewGridSize(width: sourceWidth, height: sourceHeight)
@@ -61,8 +62,8 @@ public enum CoordinateMapping: Sendable {
         if fineRotation != 0 {
             grid = fineRotated(grid, degrees: fineRotation)
         }
-        if applyCrop, let cropRect {
-            grid = cropped(grid, normalized: cropRect)
+        if applyCrop {
+            grid = cropped(grid, normalized: cropRect, offsetPx: autocropOffset)
         }
         return grid
     }
@@ -156,11 +157,13 @@ public enum CoordinateMapping: Sendable {
         return UVGrid(width: grid.width, height: grid.height, uv: out)
     }
 
-    public static func cropped(_ grid: UVGrid, normalized rect: NormalizedCropRect) -> UVGrid {
-        guard let roi = LinearRGBBuffer.storedCropPixelROI(
+    /// NegPy slices the UV grid by `active_roi`, so Crop Offset applies here as on the pixels.
+    public static func cropped(_ grid: UVGrid, normalized rect: NormalizedCropRect?, offsetPx: Int = 0) -> UVGrid {
+        guard let roi = LinearRGBBuffer.activeCropPixelROI(
             width: grid.width,
             height: grid.height,
-            rect: rect.tuple
+            cropRect: rect,
+            offsetPx: offsetPx
         ) else {
             return grid
         }

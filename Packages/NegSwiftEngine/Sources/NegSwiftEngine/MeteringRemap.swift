@@ -154,9 +154,12 @@ public extension NormalizedCropRect {
 public struct AnalysisRegion: Sendable, Equatable {
     public var buffer: Float
     public var rect: NormalizedCropRect?
+    /// Crop Offset when `rect` is the crop or nil (NegPy `active_roi`); 0 for a freehand rect.
+    public var cropOffsetPx: Int
 
-    public init(buffer: Float, rect: NormalizedCropRect?) {
+    public init(buffer: Float, rect: NormalizedCropRect?, cropOffsetPx: Int = 0) {
         self.buffer = buffer
         self.rect = rect
+        self.cropOffsetPx = cropOffsetPx
     }
 }

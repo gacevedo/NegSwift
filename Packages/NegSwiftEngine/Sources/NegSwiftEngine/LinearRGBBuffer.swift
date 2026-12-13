@@ -341,9 +341,15 @@ public struct LinearRGBBuffer: Sendable, Equatable {
     }
 
     /// Apply NegPy `resolve_analysis_region`: optional normalized ROI, then center buffer.
-    public func applyingAnalysis(buffer: Float, rect: NormalizedCropRect?) -> LinearRGBBuffer {
+    /// A positive `cropOffsetPx` reads `rect` as the crop (or the full frame when nil), inset as
+    /// ``activeCropPixelROI(width:height:cropRect:offsetPx:)``.
+    public func applyingAnalysis(buffer: Float, rect: NormalizedCropRect?, cropOffsetPx: Int = 0) -> LinearRGBBuffer {
         var out = self
-        if let rect {
+        if cropOffsetPx > 0 {
+            if let roi = Self.activeCropPixelROI(width: width, height: height, cropRect: rect, offsetPx: cropOffsetPx) {
+                out = out.cropped(pixelROI: roi)
+            }
+        } else if let rect {
             out = out.croppedToAnalysisROI(normalized: rect.tuple)
         }
         if buffer > 0 {
@@ -385,6 +391,10 @@ public struct LinearRGBBuffer: Sendable, Equatable {
         guard let roi = Self.storedCropPixelROI(width: width, height: height, rect: rect) else {
             return self
         }
+        return cropped(pixelROI: roi)
+    }
+
+    public func cropped(pixelROI roi: (x1: Int, y1: Int, x2: Int, y2: Int)) -> LinearRGBBuffer {
         let newW = roi.x2 - roi.x1
         let newH = roi.y2 - roi.y1
         if newW == width, newH == height { return self }
@@ -440,5 +450,28 @@ public struct LinearRGBBuffer: Sendable, Equatable {
         }
         if roi.x2 - roi.x1 <= 0 || roi.y2 - roi.y1 <= 0 { return nil }
         return roi
+    }
+
+    /// NegPy `GeometryProcessor` `active_roi`: the stored crop, or with no crop the full frame,
+    /// inset by Crop Offset. Nil when nothing crops. NegSwift never sets `crop_to_valid`.
+    public static func activeCropPixelROI(
+        width: Int,
+        height: Int,
+        cropRect: NormalizedCropRect?,
+        offsetPx: Int
+    ) -> (x1: Int, y1: Int, x2: Int, y2: Int)? {
+        if let cropRect {
+            return storedCropPixelROI(width: width, height: height, rect: cropRect, offsetPx: offsetPx)
+        }
+        guard offsetPx > 0, width > 0, height > 0 else { return nil }
+        let scale = Double(max(width, height)) / Autocrop.previewRenderSize
+        let inset = Autocrop.applyMargin(
+            PixelROI(y1: 0, y2: height, x1: 0, x2: width),
+            height: height,
+            width: width,
+            margin: Double(offsetPx) * scale
+        )
+        if inset.x2 - inset.x1 <= 0 || inset.y2 - inset.y1 <= 0 { return nil }
+        return (inset.x1, inset.y1, inset.x2, inset.y2)
     }
 }

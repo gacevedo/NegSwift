@@ -484,8 +484,8 @@ public struct NativePipeline: Sendable {
                 scaleFactor: PhotoLab.renderScaleFactor(width: oriented.width, height: oriented.height)
             )
         }
-        if printConfig.applyPixelCrop, let crop = printConfig.cropRect {
-            printed = applyStoredCrop(printed, rect: crop, offsetPx: printConfig.autocropOffset)
+        if printConfig.applyPixelCrop {
+            printed = applyActiveCrop(printed, rect: printConfig.cropRect, offsetPx: printConfig.autocropOffset)
         }
         let encoded = WorkingOETF.encode(printed)
         var present: GPUPresentImage?
@@ -531,26 +531,18 @@ public struct NativePipeline: Sendable {
         )
     }
 
-    /// Stored rect plus Crop Offset (preview-px, scaled to this buffer's long edge).
-    private func applyStoredCrop(_ image: LinearRGBBuffer, rect: NormalizedCropRect, offsetPx: Int) -> LinearRGBBuffer {
-        guard let roi = LinearRGBBuffer.storedCropPixelROI(
+    /// Stored rect (or the full frame) inset by Crop Offset (preview-px, scaled to this buffer's long edge).
+    private func applyActiveCrop(_ image: LinearRGBBuffer, rect: NormalizedCropRect?, offsetPx: Int) -> LinearRGBBuffer {
+        guard let roi = LinearRGBBuffer.activeCropPixelROI(
             width: image.width,
             height: image.height,
-            rect: rect,
+            cropRect: rect,
             offsetPx: offsetPx
         ) else {
             return image
         }
-        let w = Double(image.width)
-        let h = Double(image.height)
-        return image.cropped(
-            normalized: (
-                Double(roi.x1) / w,
-                Double(roi.y1) / h,
-                Double(roi.x2) / w,
-                Double(roi.y2) / h
-            )
-        )
+        if roi.x1 == 0, roi.y1 == 0, roi.x2 == image.width, roi.y2 == image.height { return image }
+        return image.cropped(pixelROI: roi)
     }
 
     public func writePrintF32(

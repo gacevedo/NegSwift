@@ -447,11 +447,11 @@ extension MetalPrint {
         var outH = height
         var originX = 0
         var originY = 0
-        if encode, let geometry, geometry.applyPixelCrop, let crop = geometry.cropRect,
-           let roi = LinearRGBBuffer.storedCropPixelROI(
+        if encode, let geometry, geometry.applyPixelCrop,
+           let roi = LinearRGBBuffer.activeCropPixelROI(
                width: width,
                height: height,
-               rect: crop,
+               cropRect: geometry.cropRect,
                offsetPx: geometry.autocropOffset
            )
         {

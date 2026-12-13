@@ -8,7 +8,7 @@ A macOS-only SwiftUI app that reuses **upstream NegPy** as a drop-in processing 
 
 ---
 
-## Plan status (last updated: 2026-12-12)
+## Plan status (last updated: 2026-12-13)
 
 NegPy **0.71.1** oracle pin (bumped from 0.70.0 with the native port of NegPy's symmetric block-median trim, so auto bounds no longer change when an odd-sized frame is flipped or turned; 0.71 otherwise changes only desktop UI, rolls and scanners). Native **P0** (signed off at 0.70.0); **P1** edit-path parity automated (Oklab sat, knee warp, heal paint gate) — human validation open in [docs/MANUAL_TEST_CHECKLIST.md](docs/MANUAL_TEST_CHECKLIST.md).
 
@@ -35,7 +35,7 @@ NegPy **0.71.1** oracle pin (bumped from 0.70.0 with the native port of NegPy's 
 | **M17** Auto-orient (people and pets) | **In** (automated) | NegSwift-only, not in NegPy. `AutoOrient` (Vision on a quick 512 px positive of the `open` detection buffer) picks the quarter turn before auto crop, once per new scan: face roll first, human body pose (neck and shoulders, all four orientations) when no face settles it, then animal body pose (lying or standing cats and dogs, body across the frame head-up) when the animal recognizer finds one. Frames without people or pets stay as scanned. Preferences **Turn people and pets upright**, on by default. Swift backend only; sidecar extras `negswift_auto_orient` / `negswift_auto_orient_checked`. |
 | **M18** Roll-average parity | **Done** | Swift engine renders with the roll baseline a NegPy desktop sidecar carries (`use_luma_average` / `use_color_average` + `locked_floors` / `locked_ceils`), the roll Cast average (`use_cast_average` / `locked_neutral_axis`, C-41) and manual D-min/D-max. `RollBaseline.swift`; `make compare-m18`. Human rows done. See §7 M18 |
 | **M19** Match frames on this roll | **Dropped** (2026-12-12) | Built and tested, then removed: a roll baseline overrides per-frame Auto Density, which already suits each frame, and threw well-exposed frames off. Roll matching stays a NegPy desktop feature; NegSwift renders its result (M18). See §7 M19 |
-| **S0–S15** Native Swift engine | **S13 done** (human + optional S13l) | S13a–m done (through export perf). Optional **S13l** (Metal dust / autocrop / histograms) only if profiling shows hot CPU stages. S14 RAW look is in. S15 Square First (rotation only) is in. See §14 |
+| **S0–S15** Native Swift engine | **S13 done** (human + optional S13l) | S13a–m done (through export perf). Optional **S13l** (Metal dust / autocrop / histograms) only if profiling shows hot CPU stages. S14 RAW look is in. S15 Square First (rotation only) is in. Crop Offset (`autocrop_offset`) is NegPy's active ROI: it insets a frame with no crop too, and the meters read the inset region (`make compare-crop-offset`). `crop_to_valid` is not ported. See §14 |
 
 **Resume here:** **M12 manual benches** on a real ≥20 MP scan ([docs/PERFORMANCE.md](docs/PERFORMANCE.md)); **S13 human rows** in [docs/MANUAL_TEST_CHECKLIST.md](docs/MANUAL_TEST_CHECKLIST.md) § S13; then **release smoke** (M10 checklist) and sign/notarize per [docs/RELEASE.md](docs/RELEASE.md). Native engine **S13m** export perf is in (`target_px` prints at export long edge, reuses preview cache, `make compare-s9-target`, `ExportPerfTests`). Full-res `original` export and JPEG/TIFF encode still use CPU readback by design.
 

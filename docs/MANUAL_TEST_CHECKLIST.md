@@ -452,6 +452,10 @@ Pinned S8 config (both backends): S5 pin plus Lab defaults (`saturation=1`, `sha
 - [x] Crop-tool preview is the uncropped frame (`crop_preview_full`)
 - [x] Preview / CLI render pixel size shrinks with crop (same as M8 / `test_crop.py`; Swift export is S9)
 - [x] Still wrong: autocrop *detect* (S11)
+- [x] Crop Offset: `make compare-crop-offset` — Swift vs Python MAE and inset size with no crop (full and 800 px long edge), a manual crop and a resolved auto crop. Auto Density meters the inset region, as NegPy `active_roi`
+- [ ] Crop Offset: a frame with no crop shows a thin inset border trimmed, and matches NegPy desktop on the same sidecar
+- [ ] Crop Offset: an auto-cropped frame's exposure matches NegPy desktop on the same sidecar (offset 1, the NegSwift default)
+- [ ] Crop Offset: a scratch stroke on a frame with no crop lands where it was drawn
 
 ### S7 — Sidecar + stdio
 

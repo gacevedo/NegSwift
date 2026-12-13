@@ -805,7 +805,9 @@ public enum Autocrop: Sendable {
     // MARK: - Geometry helpers
 
     public static func applyMargin(_ roi: PixelROI, height: Int, width: Int, margin: Double) -> PixelROI {
-        PixelROI(
+        // An inset larger than half the ROI would turn it inside out.
+        let margin = min(margin, Double(roi.y2 - roi.y1 - 1) / 2, Double(roi.x2 - roi.x1 - 1) / 2)
+        return PixelROI(
             y1: Int(max(0, Double(roi.y1) + margin)),
             y2: Int(min(Double(height), Double(roi.y2) - margin)),
             x1: Int(max(0, Double(roi.x1) + margin)),

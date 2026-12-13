@@ -90,6 +90,7 @@ final class ReprintCache: @unchecked Sendable {
             "\(config.analysisBuffer)",
             analysisRect,
             crop,
+            "\(config.autocropOffset)",
             config.autoExposure ? "1" : "0",
             config.autoNormalizeContrast ? "1" : "0",
             config.autoDensityUsesCrop ? "1" : "0",

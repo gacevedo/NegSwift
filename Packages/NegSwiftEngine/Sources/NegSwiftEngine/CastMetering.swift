@@ -12,10 +12,11 @@ public enum CastMetering: Sendable {
     public static func analysisGrid(
         linear: LinearRGBBuffer,
         analysisBuffer: Float,
-        analysisRect: NormalizedCropRect? = nil
+        analysisRect: NormalizedCropRect? = nil,
+        cropOffsetPx: Int = 0
     ) -> LinearRGBBuffer {
         var imgLog = LogNormalization.toLogDensity(linear)
-        imgLog = imgLog.applyingAnalysis(buffer: analysisBuffer, rect: analysisRect)
+        imgLog = imgLog.applyingAnalysis(buffer: analysisBuffer, rect: analysisRect, cropOffsetPx: cropOffsetPx)
         return LogNormalization.blockMedianGrid(imgLog)
     }
 

@@ -173,7 +173,8 @@ public enum RollBaseline: Sendable {
                 linear: linear,
                 processMode: processMode,
                 analysisBuffer: region.buffer,
-                analysisRect: region.rect
+                analysisRect: region.rect,
+                cropOffsetPx: region.cropOffsetPx
             )
         }
     }

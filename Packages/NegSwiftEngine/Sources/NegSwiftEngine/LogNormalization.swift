@@ -153,12 +153,15 @@ public enum LogNormalization: Sendable {
         processMode: FilmProcessMode = .colorNegative,
         analysisBuffer: Float = defaultAnalysisBuffer,
         analysisRect: NormalizedCropRect? = nil,
+        cropOffsetPx: Int = 0,
         lumaRangeClip: Double = defaultLumaRangeClip,
         colorRangeClip: Double = defaultColorRangeClip,
         e6Normalize: Bool = true
     ) -> LogNegativeBounds {
         // Crop first, then log — same bounds (log is pointwise) and avoids a 45 MP log.
-        var imgLog = toLogDensity(linear.applyingAnalysis(buffer: analysisBuffer, rect: analysisRect))
+        var imgLog = toLogDensity(
+            linear.applyingAnalysis(buffer: analysisBuffer, rect: analysisRect, cropOffsetPx: cropOffsetPx)
+        )
         imgLog = blockMedianGrid(imgLog)
         return analyzeFromLogGrid(
             imgLog,

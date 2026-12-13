@@ -66,21 +66,23 @@ public enum LogNormalization: Sendable {
         if b <= 1 || h < b || w < b {
             return imgLog
         }
-        let hb = (h / b) * b
-        let wb = (w / b) * b
-        let outH = hb / b
-        let outW = wb / b
+        let rows = symmetricTrimIndices(length: h, block: b)
+        let cols = symmetricTrimIndices(length: w, block: b)
+        let outH = rows.count / b
+        let outW = cols.count / b
         var out = [Float](repeating: 0, count: outH * outW * 3)
         if b == 2 {
             for gy in 0..<outH {
                 for gx in 0..<outW {
-                    let y0 = gy * 2
-                    let x0 = gx * 2
+                    let y0 = rows[gy * 2]
+                    let y1 = rows[gy * 2 + 1]
+                    let x0 = cols[gx * 2]
+                    let x1 = cols[gx * 2 + 1]
                     for ch in 0..<3 {
                         let p00 = imgLog.pixels[(y0 * w + x0) * 3 + ch]
-                        let p01 = imgLog.pixels[(y0 * w + x0 + 1) * 3 + ch]
-                        let p10 = imgLog.pixels[((y0 + 1) * w + x0) * 3 + ch]
-                        let p11 = imgLog.pixels[((y0 + 1) * w + x0 + 1) * 3 + ch]
+                        let p01 = imgLog.pixels[(y0 * w + x1) * 3 + ch]
+                        let p10 = imgLog.pixels[(y1 * w + x0) * 3 + ch]
+                        let p11 = imgLog.pixels[(y1 * w + x1) * 3 + ch]
                         let s = Double(p00) + Double(p01) + Double(p10) + Double(p11)
                         let mn = min(p00, p01, p10, p11)
                         let mx = max(p00, p01, p10, p11)
@@ -96,8 +98,8 @@ public enum LogNormalization: Sendable {
                         var i = 0
                         for by in 0..<b {
                             for bx in 0..<b {
-                                let srcY = gy * b + by
-                                let srcX = gx * b + bx
+                                let srcY = rows[gy * b + by]
+                                let srcX = cols[gx * b + bx]
                                 block[i] = Double(imgLog.pixels[(srcY * w + srcX) * 3 + ch])
                                 i += 1
                             }
@@ -108,6 +110,24 @@ public enum LogNormalization: Sendable {
             }
         }
         return LinearRGBBuffer(width: outW, height: outH, pixels: out)
+    }
+
+    /// Indices along one axis that fill whole blocks of `block`, kept so the block grid is the same under a flip or
+    /// turn (a median ignores order). Port of NegPy `_trim_symmetric` (BOUNDS_VERSION 9): the leftover trims from both
+    /// ends; an odd leftover also drops the middle pixel of an odd length, or one more block of an even length.
+    static func symmetricTrimIndices(length n: Int, block b: Int) -> [Int] {
+        var r = n % b
+        if r == 0 { return Array(0..<n) }
+        if r % 2 == 1, n % 2 == 0 {
+            r += b
+            if r > n - b { r = n % b }
+        }
+        let side = r / 2
+        if r % 2 == 1 {
+            let mid = n / 2
+            return Array(side..<mid) + Array((mid + 1)..<(n - side))
+        }
+        return Array(side..<(n - side))
     }
 
     @_optimize(speed)

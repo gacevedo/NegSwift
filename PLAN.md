@@ -8,9 +8,9 @@ A macOS-only SwiftUI app that reuses **upstream NegPy** as a drop-in processing 
 
 ---
 
-## Plan status (last updated: 2026-11-22)
+## Plan status (last updated: 2026-12-12)
 
-NegPy **0.70.0** oracle pin: native **P0** signed off; **P1** edit-path parity automated (Oklab sat, knee warp, heal paint gate) — human validation open in [docs/MANUAL_TEST_CHECKLIST.md](docs/MANUAL_TEST_CHECKLIST.md).
+NegPy **0.71.1** oracle pin (bumped from 0.70.0 with the native port of NegPy's symmetric block-median trim, so auto bounds no longer change when an odd-sized frame is flipped or turned; 0.71 otherwise changes only desktop UI, rolls and scanners). Native **P0** (signed off at 0.70.0); **P1** edit-path parity automated (Oklab sat, knee warp, heal paint gate) — human validation open in [docs/MANUAL_TEST_CHECKLIST.md](docs/MANUAL_TEST_CHECKLIST.md).
 
 | Milestone | Status | Notes |
 |-----------|--------|-------|
@@ -24,7 +24,7 @@ NegPy **0.70.0** oracle pin: native **P0** signed off; **P1** edit-path parity a
 | **M7** Persist | **Done** | `save_config`, debounced `.negpy` sidecars |
 | **M8** Crop | **Done** | Crop overlay, rotation, aspect ratio, fine rotation |
 | **M9** Export | **Done** | Engine `export`, Swift export sheet |
-| **M9b** NegPy submodule | **Done** | `Vendor/NegPy` @ 0.70.0, CI, `uv.lock` |
+| **M9b** NegPy submodule | **Done** | `Vendor/NegPy` @ 0.71.1, CI, `uv.lock` |
 | **M10** Bundle | **Done** (superseded) | Was PyInstaller bundle; release is Swift-only; NegPy dev oracle only |
 | M11 | **Done** | DnD edge cases verified; ⇧C crop shortcut; crop overlay sync on 90° rotate |
 | **M12** Performance | **In progress** | Phase 4 transport done (JPEG preview IPC); Phase 5 instant revisit done |
@@ -33,6 +33,8 @@ NegPy **0.70.0** oracle pin: native **P0** signed off; **P1** edit-path parity a
 | **M15** Zone tone controls | **Done** | Shadows/Highlights Density + Shadows/Highlights Grade (ISO-R split grade), same as NegPy Tone panel |
 | **M16** Build-time engine | **Done** | Runtime toggle removed; **Swift default**; oracle via `NegSwift-Python` scheme. See §7 M16, [docs/ENGINE_SELECTION.md](docs/ENGINE_SELECTION.md) |
 | **M17** Auto-orient (people and pets) | **In** (automated) | NegSwift-only, not in NegPy. `AutoOrient` (Vision on a quick 512 px positive of the `open` detection buffer) picks the quarter turn before auto crop, once per new scan: face roll first, human body pose (neck and shoulders, all four orientations) when no face settles it, then animal body pose (lying or standing cats and dogs, body across the frame head-up) when the animal recognizer finds one. Frames without people or pets stay as scanned. Preferences **Turn people and pets upright**, on by default. Swift backend only; sidecar extras `negswift_auto_orient` / `negswift_auto_orient_checked`. |
+| **M18** Roll-average parity | **Planned** | Swift engine renders with the roll baseline a NegPy desktop sidecar carries (`use_luma_average` / `use_color_average` + `locked_floors` / `locked_ceils`). Today those keys are ignored, so a desktop Roll Analysis silently falls back to per-frame metering. See §7 M18 |
+| **M19** Match frames on this roll | **Planned** (needs M18) | Lite Roll Analysis: the open folder is the roll; one action pools bounds across frames and writes the baseline to each sidecar; per-frame Use roll average / Measure alone. No library, virtual rolls or scenes. See §7 M19 |
 | **S0–S15** Native Swift engine | **S13 done** (human + optional S13l) | S13a–m done (through export perf). Optional **S13l** (Metal dust / autocrop / histograms) only if profiling shows hot CPU stages. S14 RAW look is in. S15 Square First (rotation only) is in. See §14 |
 
 **Resume here:** **M12 manual benches** on a real ≥20 MP scan ([docs/PERFORMANCE.md](docs/PERFORMANCE.md)); **S13 human rows** in [docs/MANUAL_TEST_CHECKLIST.md](docs/MANUAL_TEST_CHECKLIST.md) § S13; then **release smoke** (M10 checklist) and sign/notarize per [docs/RELEASE.md](docs/RELEASE.md). Native engine **S13m** export perf is in (`target_px` prints at export long edge, reuses preview cache, `make compare-s9-target`, `ExportPerfTests`). Full-res `original` export and JPEG/TIFF encode still use CPU readback by design.
@@ -269,6 +271,7 @@ Preview responses use **PNG bytes (base64)** in v1 for simplicity; Milestone 7+ 
 - Lab sharpening/clahe sliders, toning, finish borders/carrier
 - Scanner/camera capture, flat-field profile editor
 - History panel, work prints, metadata/gear, export presets/templates
+- Roll library (folder/virtual rolls, SQLite), scenes and Detect Scenes, Cast roll average, borrowing another roll's baseline (lite M19 covers only Luma/Color matching inside the open folder)
 - Soft proof, printing notes, contact sheets
 
 Lite edits remain **forward-compatible**: fields left at defaults round-trip in desktop NegPy.
@@ -474,7 +477,7 @@ Switch from an ad-hoc sibling checkout to a **pinned git submodule**. This miles
 **Deliverables**
 
 - [x] `Vendor/NegPy` submodule → `https://github.com/marcinz606/NegPy.git`
-- [x] Submodule SHA pinned to NegPy **0.70.0** (validated by engine tests)
+- [x] Submodule SHA pinned to NegPy **0.71.1** (validated by engine tests; was 0.70.0)
 - [x] `Engine/pyproject.toml` → `negpy = { path = "../Vendor/NegPy", editable = true }`
 - [x] `uv lock` refreshed; `uv sync` works from a clean `--recurse-submodules` clone
 - [x] CI: `git submodule update --init --recursive` before engine tests (`.github/workflows/ci.yml`)
@@ -981,6 +984,70 @@ Maps to Swift active compilation condition `NEGSWIFT_ENGINE_SWIFT` or `NEGSWIFT_
 
 ---
 
+### M18 — Roll-average parity (planned)
+
+**Why:** NegPy desktop **Roll Analysis** writes the roll's baseline into each frame's config: `use_luma_average`, `use_color_average`, `locked_floors`, `locked_ceils` (and, for Cast, `use_cast_average` + `locked_neutral_axis`). The Swift engine reads none of these outside `ConfigMigrations.swift`, so a folder analyzed in NegPy desktop renders in NegSwift with per-frame metering. Prints then do not match desktop, and nothing tells the user. This is a parity bug, not new scope: no analysis runs in NegSwift.
+
+**NegPy reference (oracle):** `negpy/features/process/models.py` (`ProcessConfig` roll fields); how normalization picks locked vs measured bounds per axis in `negpy/features/exposure/normalization.py` and the process processor. Port only the selection logic, not Roll Analysis.
+
+#### Deliverables
+
+- [ ] `Packages/NegSwiftEngine`: when `use_luma_average` is set and `locked_floors` / `locked_ceils` are non-zero, the luma span uses the locked bounds; when `use_color_average` is set, the color balance uses them. Each axis is independent, as in NegPy
+- [ ] Locked bounds bypass the per-frame bounds meter and the analysis cache key includes them (`ReprintCache.analysisKey`)
+- [ ] Cast average (`use_cast_average` / `locked_neutral_axis`): port it, or show a notice that NegSwift does not apply it. Decide when this milestone starts
+- [ ] Save path keeps the roll keys unchanged (`MeteringRemap.flatForSave` already keeps them; add a round-trip test)
+- [ ] Optional: a small badge or notice on frames that print on a roll average, so the user knows why autos do not move
+
+#### Testing
+
+- `make compare-*` pin with a sidecar that has the roll averages on (fixed `locked_*` values): Swift vs Python MAE inside the S8 gate
+- Swift unit tests: luma-only, color-only and both; a frame with the flags on but zero locked values falls back to its own metering, as in NegPy
+- Manual: run Roll Analysis on a folder in NegPy desktop 0.71, open the same folder in NegSwift; frames match desktop
+
+#### Risks
+
+| Risk | Mitigation |
+|------|------------|
+| NegPy's selection rules differ by process mode (C-41 / B&W) | Pin one config per mode in the compare harness |
+| Users edit density/grade on top of a locked baseline and expect autos to react | Badge (optional deliverable); document in README |
+
+---
+
+### M19 — Match frames on this roll (planned)
+
+**Why:** On one film stock, metering each frame alone stretches low-content frames (sunset, snow, night) and lets density and color drift across the roll. NegPy's Roll Analysis fixes this. A lite version fits the NegSwift workflow (open a folder, export it) without NegPy's roll library.
+
+**Depends on:** M18 (the engine must render with a locked baseline first).
+
+#### Locked decisions (proposal; confirm before starting)
+
+- The **open folder is the roll**. No library, no virtual rolls, no SQLite: the baseline lives only in each frame's `.negpy` sidecar, in the same keys desktop writes, so it round-trips with NegPy
+- Luma and Color averages only. No scenes, no Detect Scenes, no Cast average, no baseline borrowed from another roll
+- Frames far from the roll color keep their own metering, as in NegPy **Reanalyze**
+
+#### Deliverables
+
+- [ ] Engine (native): pool per-frame bounds into a roll baseline; port NegPy's pooling and outlier rule (Python is the oracle; new S-card with goldens)
+- [ ] Protocol method (for example `analyze_roll`, with progress and `cancel`): update `docs/ENGINE_PROTOCOL.md`, the engine dispatcher, Swift `EngineClient`, and a pytest protocol test
+- [ ] App: **Match Frames on This Roll** action (toolbar or film strip menu), with progress; writes the baseline to each frame's sidecar and turns the averages on
+- [ ] Per-frame toggle in Adjustments: **Use roll average** / **Measure alone**
+- [ ] Re-analysis after crop or rotation changes is manual (run the action again); show when the baseline is out of date
+
+#### Testing
+
+- Native vs Python baseline MAE on a synthetic roll (mixed bright/dark frames + one outlier)
+- Sidecars written by NegSwift open in NegPy desktop with the same averages on and the same look
+- Manual: a roll with a sunset or snow frame prints evenly after the action; Measure alone puts one frame back
+
+#### Risks
+
+| Risk | Mitigation |
+|------|------------|
+| Analysis of a long roll is slow | Use the analysis-size decode and the S13 decode cache; run in the background with progress and cancel |
+| Scope creep toward NegPy's library | Hold the locked decisions; anything more opens in full NegPy |
+
+---
+
 ## 8. Project structure
 
 ```
@@ -1091,6 +1158,8 @@ NegSwift is **macOS-only**. `Packages/NegSwiftEngine` exists to replace the Pyth
 4. **Ship:** Sign and notarize per `docs/RELEASE.md` when ready to distribute.
 5. **M16:** Build-time engine selection — **Done**. See §7 M16, [docs/ENGINE_SELECTION.md](docs/ENGINE_SELECTION.md).
 6. **Native engine S13:** **S13a–m done**; optional **S13l** if profiling shows hot CPU stages. Close remaining human rows in the checklist. See §14.
+7. **M18:** Roll-average parity — render with the roll baseline from NegPy desktop sidecars. See §7 M18.
+8. **M19:** Match Frames on This Roll (after M18). See §7 M19.
 
 ---
 

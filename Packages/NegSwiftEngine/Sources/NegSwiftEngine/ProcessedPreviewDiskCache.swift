@@ -215,7 +215,8 @@ final class ProcessedPreviewDiskCache: @unchecked Sendable {
     }
 
     private static let magic = Data("NSPC".utf8)
-    private static let formatVersion: UInt32 = 1
+    /// Bump when a render change alters pixels for an unchanged key (2: symmetric block-median trim, NegPy 0.71).
+    private static let formatVersion: UInt32 = 2
 
     private static func encodedByteSize(for buffer: LinearRGBBuffer, key: String) -> Int {
         20 + key.utf8.count + buffer.pixels.count * MemoryLayout<Float>.size

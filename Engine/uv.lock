@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = "==3.13.*"
 
 [manifest]
@@ -222,12 +222,12 @@ requires-dist = [
     { name = "imageio", specifier = "==2.37.3" },
     { name = "jinja2", specifier = "==3.1.6" },
     { name = "negpy-core", editable = "../Vendor/NegPy/negpy_core" },
-    { name = "nkscan", marker = "extra == 'nkscan'", specifier = ">=0.20" },
+    { name = "nkscan", marker = "extra == 'nkscan'", specifier = ">=0.21" },
     { name = "numpy", specifier = "==2.4.4" },
     { name = "onnxruntime", specifier = "==1.23.2" },
     { name = "piexif", specifier = "==1.1.3" },
     { name = "pillow", specifier = "==12.2.0" },
-    { name = "pyopticfilm", marker = "extra == 'plustek'", specifier = ">=1.3.10" },
+    { name = "pyopticfilm", marker = "extra == 'plustek'", specifier = ">=1.3.11" },
     { name = "pyqt6", specifier = "==6.11.0" },
     { name = "pyqt6-charts", specifier = "==6.11.0" },
     { name = "pyserial", specifier = ">=3.5" },
@@ -249,9 +249,9 @@ dev = [
     { name = "ruff", specifier = "==0.14.10" },
     { name = "ty", specifier = ">=0.0.26" },
 ]
-nkscan = [{ name = "nkscan", specifier = ">=0.20" }]
+nkscan = [{ name = "nkscan", specifier = ">=0.21" }]
 pieusb = [{ name = "pieusb", specifier = ">=0.3.7" }]
-plustek = [{ name = "pyopticfilm", specifier = ">=1.3.10" }]
+plustek = [{ name = "pyopticfilm", specifier = ">=1.3.11" }]
 sane = [{ name = "python-sane", specifier = ">=2.9" }]
 
 [[package]]

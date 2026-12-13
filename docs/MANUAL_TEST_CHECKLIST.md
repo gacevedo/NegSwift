@@ -124,7 +124,7 @@ Native-engine RAW ARW (S14): /Users/gacevedo/Downloads/7C_04669.ARW
 
 - [x] Fresh `git clone --recurse-submodules` → `uv sync` → `negswift-engine info` works
 - [x] No sibling `../../NegPy` required for engine to run
-- [x] `Vendor/NegPy` at tag **0.70.0**; `git submodule status` clean
+- [x] `Vendor/NegPy` at tag **0.71.1** (was 0.70.0); `git submodule status` clean
 - [x] CI workflow checks out submodules and runs engine + Swift unit tests
 - [x] Re-run M9 export smoke — output unchanged from pre-M9b
 
@@ -649,6 +649,31 @@ Edit-path parity after P0: Oklab saturation, Toe/Shoulder `knee_warp`, heal opti
 - [ ] Preflash / Hold Black lite UI
 - [ ] Print-stock LUTs (non-Neutral `paper_profile`)
 - [ ] RAW `user_sat` white-level pin
+
+---
+
+## NegPy 0.71 pin — bounds under flip and turn
+
+NegPy 0.71.0 (2e2bfbb6) trims the block-median analysis grid symmetrically, so an odd-sized frame meters the same auto bounds after a flip or a quarter turn. The native port is in `LogNormalization.blockMedianGrid`. Odd-sized frames meter slightly differently once; the processed-preview disk cache format is bumped to 2 so old previews rebuild.
+
+**Header for this pass:** fill Date / macOS / NegPy tag `0.71.1` / NegSwift commit / named scan.
+
+### Automated
+
+- [x] `git -C Vendor/NegPy describe --tags` → `0.71.1`; `uv sync --locked` passes; `uv run pytest tests/` green
+- [x] `BoundsOrientationTests` (port of NegPy `test_bounds_orientation.py`): 4 turns × flip, bounds within 1e-6
+- [x] `make test-native-engine` (373 tests) and `make compare-s5 compare-s6 compare-s8 compare-s13 compare-s14` green at the new pin (S5/S8 MAE ≈ 1.7e-5)
+
+### App
+
+- [ ] Odd-sized scan (for example a cropped TIFF): rotate 90° four times and flip — density and color do not shift
+- [ ] A frame that auto-orient (M17) or Square First (S15) turns prints the same as the unturned frame at matching settings
+- [ ] Previously viewed frames re-render once after upgrade (no stale preview from the old disk cache)
+
+### Planned next (see PLAN.md §7)
+
+- [ ] **M18** roll-average parity — NegPy desktop Roll Analysis sidecars render the same in NegSwift
+- [ ] **M19** Match Frames on This Roll
 
 ---
 

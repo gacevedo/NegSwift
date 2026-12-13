@@ -5,7 +5,8 @@
 
 import SwiftUI
 
-/// Canvas toolbar: tools · rotate/flip · zoom · export · inspector.
+/// Canvas toolbar: one centered group over the canvas (crop · rotate · flip H/V · scratch · zoom);
+/// export · inspector on the trailing edge, away from the tools.
 struct MainToolbar: ToolbarContent {
     @Bindable var session: EngineSession
     let isAtFit: Bool
@@ -14,7 +15,7 @@ struct MainToolbar: ToolbarContent {
     var onShowExportSheet: () -> Void
 
     var body: some ToolbarContent {
-        ToolbarItemGroup(placement: .primaryAction) {
+        ToolbarItemGroup(placement: .principal) {
             Toggle(isOn: cropToolBinding) {
                 Label("Crop", systemImage: "crop")
             }
@@ -22,17 +23,6 @@ struct MainToolbar: ToolbarContent {
             .disabled(!canEditFrame)
             .accessibilityIdentifier("negSwift.cropToolToggle")
 
-            Toggle(isOn: scratchToolBinding) {
-                Label("Scratch Tool", systemImage: "bandage")
-            }
-            .help("Heal scratches and hairs (⇧S)")
-            .disabled(!canEditFrame || session.previewImage == nil)
-            .accessibilityIdentifier("negSwift.scratchToolToggle")
-        }
-
-        ToolbarSpacer(.fixed, placement: .primaryAction)
-
-        ToolbarItemGroup(placement: .primaryAction) {
             Button {
                 session.rotateCounterClockwise()
             } label: {
@@ -49,19 +39,31 @@ struct MainToolbar: ToolbarContent {
             .help("Rotate 90° clockwise")
             .disabled(!canEditFrame)
 
-            Menu {
-                Button("Flip Horizontal") { session.toggleFlipHorizontal() }
-                Button("Flip Vertical") { session.toggleFlipVertical() }
+            Button {
+                session.toggleFlipHorizontal()
             } label: {
-                Label("Flip", systemImage: "arrow.left.and.right.righttriangle.left.righttriangle.right")
+                Label("Flip Horizontal", systemImage: "arrow.left.and.right.righttriangle.left.righttriangle.right")
             }
-            .help("Flip horizontal or vertical")
+            .help("Flip horizontal")
             .disabled(!canEditFrame)
-        }
+            .accessibilityIdentifier("negSwift.flipHorizontal")
 
-        ToolbarSpacer(.fixed, placement: .primaryAction)
+            Button {
+                session.toggleFlipVertical()
+            } label: {
+                Label("Flip Vertical", systemImage: "arrow.up.and.down.righttriangle.up.righttriangle.down")
+            }
+            .help("Flip vertical")
+            .disabled(!canEditFrame)
+            .accessibilityIdentifier("negSwift.flipVertical")
 
-        ToolbarItem(placement: .primaryAction) {
+            Toggle(isOn: scratchToolBinding) {
+                Label("Scratch Tool", systemImage: "bandage")
+            }
+            .help("Heal scratches and hairs (⇧S)")
+            .disabled(!canEditFrame || session.previewImage == nil)
+            .accessibilityIdentifier("negSwift.scratchToolToggle")
+
             Button(action: onToggleZoom) {
                 if isAtFit {
                     Label("Actual Size", systemImage: "plus.magnifyingglass")
@@ -73,8 +75,6 @@ struct MainToolbar: ToolbarContent {
             .disabled(session.previewImage == nil)
             .accessibilityIdentifier("negSwift.zoomToggle")
         }
-
-        ToolbarSpacer(.fixed, placement: .primaryAction)
 
         ToolbarItem(placement: .primaryAction) {
             ControlGroup {

@@ -349,7 +349,7 @@ Tools, geometry, zoom and export move to the toolbar; tool options appear in the
 - [x] Automated: UI tests find Open (+), Quick Export / Export…, Crop and Scratch toggles in the toolbar; Repair controls hide when the scratch tool turns off (`NegSwiftUITests`)
 - [x] Human: + menu offers Open Folder… / Open File… with and without frames loaded
 - [x] Human: Crop and Scratch toolbar toggles show their inspector section only while on; canvas shows a one-line hint for the active tool
-- [x] Human: Rotate Left / Right, Flip menu and zoom toggle act on the current frame
+- [x] Human: Rotate Left / Right, Flip Horizontal / Vertical buttons and zoom toggle act on the current frame
 - [x] Human: Tone and Color sections start expanded
 - [ ] Human: toolbar items fit at the default window width with sidebar and inspector open
 

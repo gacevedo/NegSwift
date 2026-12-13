@@ -681,11 +681,6 @@ NegPy 0.71.0 (2e2bfbb6) trims the block-median analysis grid symmetrically, so a
 - [ ] A frame that auto-orient (M17) or Square First (S15) turns prints the same as the unturned frame at matching settings
 - [ ] Previously viewed frames re-render once after upgrade (no stale preview from the old disk cache)
 
-### Planned next (see PLAN.md §7)
-
-- [ ] **M18** roll-average parity — NegPy desktop Roll Analysis sidecars render the same in NegSwift
-- [ ] **M19** Match Frames on This Roll
-
 ---
 
 ## Regression smoke (any milestone after M4)

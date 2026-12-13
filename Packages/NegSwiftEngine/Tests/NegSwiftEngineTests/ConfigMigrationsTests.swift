@@ -85,6 +85,8 @@ struct ConfigMigrationsTests {
         #expect(flat["auto_normalize_contrast"] as? Bool == true)
         #expect((flat["saturation"] as? NSNumber)?.doubleValue == 1)
         #expect((flat["analysis_buffer"] as? NSNumber)?.doubleValue == 0.05)
+        // NegPy's default; the native engine has no channel unmix, so a sidecar must not ask desktop for one.
+        #expect((flat["crosstalk_strength"] as? NSNumber)?.doubleValue == 0)
         #expect(flat["auto_density_uses_crop"] as? Bool == true)
         #expect(flat["crop_from_auto"] as? Bool == true)
         #expect(flat["dust_remove"] as? Bool == false)

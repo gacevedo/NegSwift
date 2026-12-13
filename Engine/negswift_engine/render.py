@@ -108,7 +108,6 @@ def _evict_source_cache_if_asset_changed(path: str) -> None:
 # Lite-shell overrides on NegPy DEFAULT_WORKSPACE_CONFIG (match native default_workspace.json).
 _NEGSWIFT_LITE_DEFAULTS: dict[str, Any] = {
     "grade": 100.0,
-    "crosstalk_strength": 0.5,
     "autocrop_ratio": "3:2",
     "autocrop_offset": 1,
     "auto_density_uses_crop": True,

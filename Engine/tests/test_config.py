@@ -39,6 +39,8 @@ def test_load_config_defaults(sample_tiff: Path) -> None:
     assert config["auto_normalize_contrast"] is True
     assert config["saturation"] == 1.0
     assert config["analysis_buffer"] == 0.05
+    # NegPy's default; the native engine has no channel unmix, so a sidecar must not ask desktop for one.
+    assert config["crosstalk_strength"] == 0.0
     assert config["auto_density_uses_crop"] is True
     assert config["crop_from_auto"] is True
     assert config["dust_remove"] is False

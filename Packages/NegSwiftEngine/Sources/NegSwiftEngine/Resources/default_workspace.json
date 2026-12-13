@@ -54,7 +54,7 @@
   "crosstalk_matrix": null,
   "crosstalk_process": "Color Negative",
   "crosstalk_profile": "Generic C41",
-  "crosstalk_strength": 0.5,
+  "crosstalk_strength": 0.0,
   "cyano_bleach": 0.0,
   "cyano_exposure": 0.0,
   "cyano_scale": 1.4,

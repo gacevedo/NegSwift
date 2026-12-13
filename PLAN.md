@@ -264,6 +264,8 @@ Preview responses use **PNG bytes (base64)** in v1 for simplicity; Milestone 7+ 
 - **Export:** JPEG + TIFF, sRGB, next to source or chosen folder
 - Persist edits (`.negpy` sidecar; optional same DB path as NegPy)
 - **Retouch (M13):** scratch tool — click polyline along scratch/hair; commits to NegPy `manual_heal_strokes` (see [§7 M13](#m13--scratch-tool-planned))
+- **Copy / paste adjustments (M20):** paste chosen groups from one frame onto the selection
+- **Planned:** hold to compare and clipping overlay (M21); watch a folder while scanning (M22)
 
 ### Deferred (open in full NegPy)
 
@@ -844,7 +846,7 @@ HDR merge seeding of `shadow_density` (`seed_shadow_density`) is NegPy desktop b
 
 **Swift model + IPC**
 
-- [x] `FrameEditState` fields + `CodingKeys` / `fromFlatConfig` / encode (omit when `0.0` like other neutral defaults)
+- [x] `FrameEditState` fields + `CodingKeys` / `fromFlatConfig` / encode (always written: saves merge onto the stored sidecar, so an omitted `0.0` kept a stale value — fixed in M20)
 - [x] `EditControlRanges` and `EditControlDefaults` for all four controls
 - [x] `EngineSession` setters + debounced preview (same as density/grade)
 - [x] `PreviewRenderMemo` fingerprint includes the four fields
@@ -1029,6 +1031,81 @@ Do not propose roll matching again unless the user asks. A roll baseline made in
 
 ---
 
+### M20 — Copy and paste adjustments (done)
+
+**Why:** a roll is edited in runs: frames 12–18 share light, so the user sets density, grade and white balance once and wants them on the rest. Today each frame is edited by hand. **Swift-only**: no engine, protocol or pipeline change. Each target saves its own full sidecar, so NegPy desktop reads the result as usual.
+
+This is not roll matching (M19). Pasted values are the frame's own sliders; per-frame Auto Density and Auto Grade still meter each target.
+
+#### Behavior
+
+- **Edit ▸ Copy Adjustments… (⌘⇧C)** opens a sheet (as Lightroom Classic Copy Settings): source name, one checkbox per group, **Copy**. It stores the selected frame's edit state and the chosen groups in the session (not the system pasteboard). The group choice is remembered. **Copy Adjustments (Last Choice)** (⌥⌘⇧C) skips the sheet.
+- **Edit ▸ Paste Adjustments (Tone, Color) (⌘⇧V)** applies at once — no sheet — and shows a short canvas notice ("Pasted Tone, Color to 3 images · ⌘Z to undo"). Targets are the film-strip selection (or the current frame), minus the source. The menu label names the copied groups.
+- Off while the crop or scratch tool is on, or during export.
+- **Undo Paste Adjustments (⌘Z):** the last paste only, while every target still holds what the paste wrote (any later edit of a target turns it off). Targets with no sidecar before the paste lose it again. Edit ▸ Undo / Redo replace the standard items (AppKit gives ⌘Z to the first matching menu item even when it is disabled, so a second ⌘Z item never fires). While a text field is edited they send `undo:` / `redo:` to it; otherwise ⌘Z is Undo Last Heal (scratch tool on) or Undo Paste Adjustments. Full undo history is future work.
+
+| Group | Keys | Default |
+|-------|------|---------|
+| Process & Auto | `process_mode`, `auto_exposure`, `auto_normalize_contrast`, `analysis_buffer`, `auto_density_uses_crop` | on |
+| Tone | `density`, `grade`, `shadow_density`, `highlight_density`, `shadow_grade`, `highlight_grade`, `saturation` | on |
+| Color | `wb_cyan`, `wb_magenta`, `wb_yellow` | on |
+| Dust Removal | `dust_remove`, `dust_threshold`, `dust_size` | on |
+| Crop & Rotation | `rotation`, flips, `autocrop_ratio`, hand crop + `fine_rotation`; an auto crop pastes as "auto crop on" so each target finds its own borders and Square First angle | off |
+| Heal Strokes | `manual_heal_strokes`, `manual_dust_size` (replaces the target's strokes; for dust on the holder or sensor) | off |
+
+Never pasted: roll baseline keys (M18, read-only), `negswift_auto_orient_checked` except that pasting Crop & Rotation marks the target checked so auto-orient does not turn it again.
+
+When Process & Auto is not pasted and a target has no sidecar, process-mode autodetect runs on it first (as on Reset), so a B&W frame is not saved as C-41.
+
+#### Deliverables
+
+- [x] `AdjustmentGroup` + `FrameEditState.pasting(_:from:)` (pure, unit-tested)
+- [x] `EngineSession.copyAdjustments(groups:)`, `pasteAdjustments()`, `canPasteAdjustments`, `pasteTargetFrames`
+- [x] Edit menu items + command bridge; `CopyAdjustmentsSheet` (group choice at copy time; paste is instant)
+- [x] Tests: group rules (`AdjustmentPasteTests`), live session paste writes target sidecars and leaves the source alone
+- [x] `docs/MANUAL_TEST_CHECKLIST.md` M20 rows
+- [x] Undo Paste Adjustments (⌘Z) — one Edit-menu undo item shared with Undo Last Heal
+- [x] Fix: zone tone keys and `manual_dust_size` are always written (a slider moved back to 0 did not save, since saves merge onto the stored sidecar)
+- [ ] Optional: film-strip context menu (Copy / Paste)
+
+#### Risks
+
+| Risk | Mitigation |
+|------|------------|
+| Paste on an unopened frame drops its stored edits | Load the target's sidecar before applying groups |
+| Frozen auto crop of frame A lands on frame B | Auto crop pastes as armed auto crop, not as a rect |
+| Overwrites many frames with no confirmation | Notice names the count; geometry and heal off by default; ⌘Z undoes the last paste |
+
+---
+
+### M21 — Hold to compare and clipping overlay (planned)
+
+**Why:** you cannot see what your sliders did without undoing them, and clipped shadows on a scan often go unnoticed until the print is done.
+
+- **Hold to compare:** while a key is held (proposed `\`), the canvas shows the frame at default edit state (autos on, sliders neutral, same crop and rotation). Let go to see the edit again. Render the default once per frame and memoize it beside the edit preview; no new image math.
+- **Clipping overlay:** a View toggle that tints pixels at 0 or 255 in the displayed preview (shadows blue, highlights red). It reads display pixels only, so it lives in `App/` without touching pipeline math.
+
+**Open questions:** compare against defaults or against the sidecar as last opened; whether the overlay needs per-channel clipping or luma only.
+
+**Testing:** memo key unit tests; overlay mask on a synthetic image; manual A/B on a real scan.
+
+---
+
+### M22 — Watch a folder while scanning (planned)
+
+**Why:** the user checks focus, dust and framing at the copy stand, before the roll goes back in the sleeve.
+
+- **File ▸ Watch Folder…** picks the scanner or camera output folder. An FSEvents watcher adds each new supported file to the film strip once its size is stable (the writer has finished).
+- New frames get the usual first-open work: autodetect, auto crop, Square First, auto-orient, thumbnail and disk preview cache, through the existing import and prefetch queue at background priority.
+- Optional: select the newest frame when it lands, unless the user is editing another frame.
+- Swift-only; no engine or protocol change. Watching stops when another folder is opened or the window closes.
+
+**Risks:** partially written files (wait for a stable size, then retry on decode failure); sandbox access (the security-scoped bookmark from the picker); RAW bursts flooding the queue (cap the queue and keep the canvas first).
+
+**Testing:** watcher unit test with a temp folder (write a file in chunks, expect one add); manual run against a tethered camera or a scanner's save folder.
+
+---
+
 ## 8. Project structure
 
 ```
@@ -1141,6 +1218,8 @@ NegSwift is **macOS-only**. `Packages/NegSwiftEngine` exists to replace the Pyth
 6. **Native engine S13:** **S13a–m done**; optional **S13l** if profiling shows hot CPU stages. Close remaining human rows in the checklist. See §14.
 7. **M18:** Roll-average parity — **Done**. See §7 M18.
 8. ~~**M19:** Match Frames on This Roll~~ — dropped. See §7 M19.
+9. **M20:** Copy and paste adjustments — **Done**. See §7 M20.
+10. **M21 / M22:** Hold to compare + clipping overlay; watch a folder while scanning — planned.
 
 ---
 
@@ -1244,6 +1323,10 @@ flowchart LR
   M6 --> M15
   M15 --> M16
   S14 --> M16
+  M7 --> M20
+  M14 --> M20
+  M12 --> M21
+  M5 --> M22
 ```
 
 M1–M3 require no Swift. M4 is the first end-to-end user-visible app. **M9b blocks M10** — submodule pin before bundling. **M12** is independent of release signing; run measurement (Phase 0) before optimization PRs. **M15** is Swift-only UI on top of M6 controls — no engine work. **M16** depends on S14 (Swift default is shippable). Native engine **S0–S14** is a parallel track (§14); S11 depends on S6 stored-crop, S12–S14 depend on S4a goldens. **S13** automated gates are closed; human rows and optional **S13l** remain.

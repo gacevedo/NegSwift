@@ -268,18 +268,12 @@ struct FrameEditState: Equatable, Codable, Sendable {
         try container.encode(processMode, forKey: .processMode)
         try container.encode(density, forKey: .density)
         try container.encode(grade, forKey: .grade)
-        if shadowDensity != 0 {
-            try container.encode(shadowDensity, forKey: .shadowDensity)
-        }
-        if highlightDensity != 0 {
-            try container.encode(highlightDensity, forKey: .highlightDensity)
-        }
-        if shadowGrade != 0 {
-            try container.encode(shadowGrade, forKey: .shadowGrade)
-        }
-        if highlightGrade != 0 {
-            try container.encode(highlightGrade, forKey: .highlightGrade)
-        }
+        // State every key, also at default: the sidecar save merges onto the stored file,
+        // so a left-out key keeps its old value (a slider moved back to 0 would not save).
+        try container.encode(shadowDensity, forKey: .shadowDensity)
+        try container.encode(highlightDensity, forKey: .highlightDensity)
+        try container.encode(shadowGrade, forKey: .shadowGrade)
+        try container.encode(highlightGrade, forKey: .highlightGrade)
         try container.encode(saturation, forKey: .saturation)
         try container.encode(wbCyan, forKey: .wbCyan)
         try container.encode(wbMagenta, forKey: .wbMagenta)
@@ -322,9 +316,7 @@ struct FrameEditState: Equatable, Codable, Sendable {
         // Always state the strokes, also when empty: heal append/undo and save merge onto the
         // sidecar, so a left-out key brings back strokes that undo removed.
         try container.encode(manualHealStrokes, forKey: .manualHealStrokes)
-        if manualDustSize != EditControlDefaults.manualDustSize {
-            try container.encode(manualDustSize, forKey: .manualDustSize)
-        }
+        try container.encode(manualDustSize, forKey: .manualDustSize)
     }
 
     static func fromFlatConfig(_ config: [String: Any]) -> FrameEditState {

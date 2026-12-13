@@ -163,12 +163,14 @@ struct FrameEditStateTests {
         #expect(decoded == original)
     }
 
-    @Test func encodeOmitsNeutralZoneToneDefaults() throws {
+    /// Saves merge onto the stored sidecar; a left-out default would keep a stale value.
+    @Test func encodeStatesNeutralDefaults() throws {
         let data = try JSONEncoder().encode(FrameEditState())
         let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-        #expect(object?["shadow_density"] == nil)
-        #expect(object?["highlight_density"] == nil)
-        #expect(object?["shadow_grade"] == nil)
-        #expect(object?["highlight_grade"] == nil)
+        #expect(object?["shadow_density"] as? Double == 0)
+        #expect(object?["highlight_density"] as? Double == 0)
+        #expect(object?["shadow_grade"] as? Double == 0)
+        #expect(object?["highlight_grade"] as? Double == 0)
+        #expect(object?["manual_dust_size"] as? Int == EditControlDefaults.manualDustSize)
     }
 }

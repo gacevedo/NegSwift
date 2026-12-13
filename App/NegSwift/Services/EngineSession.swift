@@ -31,6 +31,12 @@ final class EngineSession {
     private(set) var selectedFrameIDs: Set<UUID> = []
     private var selectionAnchorID: UUID?
     private(set) var frameEdits: [String: FrameEditState] = [:]
+    /// Edit stored by Copy Adjustments (M20); kept across folders until the next copy.
+    private(set) var adjustmentClipboard: AdjustmentClipboard?
+    /// Short canvas notice after a paste or its undo; the view clears it after a few seconds.
+    private(set) var adjustmentNotice: String?
+    /// Edits from before the last paste, for Undo Paste Adjustments.
+    private var pasteUndo: PasteUndoRecord?
     private(set) var isCropToolActive = false
     private(set) var isCropOverlayReady = false
     private(set) var isScratchToolActive = false
@@ -472,6 +478,133 @@ final class EngineSession {
         }
 
         let thumbPaths = targetPaths.filter { $0 != selectedPath }
+        guard !thumbPaths.isEmpty else { return }
+        Task { @MainActor in
+            for path in thumbPaths {
+                await refreshThumbnail(for: path)
+            }
+        }
+    }
+
+    // MARK: - Copy / paste adjustments (M20)
+
+    /// Store the selected frame's edit and the `groups` that Paste Adjustments will apply.
+    func copyAdjustments(groups: Set<AdjustmentGroup>) {
+        guard !groups.isEmpty, let path = selectedFramePath, let name = selectedFrameName else { return }
+        adjustmentClipboard = AdjustmentClipboard(sourcePath: path, sourceName: name, edit: currentEdit, groups: groups)
+    }
+
+    func clearAdjustmentNotice() {
+        adjustmentNotice = nil
+    }
+
+    /// Film-strip selection (or the current frame), less the frame the adjustments came from.
+    var pasteTargetFrames: [ScanFrame] {
+        guard let clipboard = adjustmentClipboard else { return [] }
+        return frames(for: .selected).filter { $0.path != clipboard.sourcePath }
+    }
+
+    var canPasteAdjustments: Bool {
+        engineReady && !isExporting && !isCropToolActive && !isScratchToolActive
+            && adjustmentClipboard?.groups.isEmpty == false && !pasteTargetFrames.isEmpty
+    }
+
+    /// Apply the copied groups to every paste target and save each sidecar.
+    func pasteAdjustments() async {
+        guard canPasteAdjustments, let clipboard = adjustmentClipboard else { return }
+        let groups = clipboard.groups
+        let targets = pasteTargetFrames
+        await flushPendingSaves()
+
+        let selectedPath = selectedFramePath
+        var changedPaths: [String] = []
+        var undoEntries: [PasteUndoEntry] = []
+        for frame in targets {
+            let path = frame.path
+            await ensureEditLoaded(for: path, scheduleAutodetect: false)
+            if !groups.contains(.processAndAuto),
+               preferences.autodetectProcessMode,
+               !pathsWithSidecar.contains(path),
+               let detected = await detectProcessMode(path: path, force: false)
+            {
+                frameEdits[path]?.processMode = detected
+            }
+            let before = frameEdits[path] ?? defaultEditState()
+            let after = before.pasting(groups, from: clipboard.edit)
+            guard after != before || !pathsWithSidecar.contains(path) else { continue }
+
+            let hadSidecar = pathsWithSidecar.contains(path) || SidecarLocator.exists(forScanPath: path)
+            previewMemo.invalidate(path: path)
+            frameEdits[path] = after
+            dirtyPaths.insert(path)
+            await persistEdit(for: path)
+            changedPaths.append(path)
+            undoEntries.append(PasteUndoEntry(path: path, before: before, after: after, hadSidecar: hadSidecar))
+        }
+        if !undoEntries.isEmpty {
+            pasteUndo = PasteUndoRecord(entries: undoEntries)
+        }
+        let count = targets.count
+        adjustmentNotice = "Pasted \(clipboard.groupsSummary) to \(count == 1 ? targets[0].name : "\(count) images") · ⌘Z to undo"
+
+        refreshAfterEditChange(paths: changedPaths, selectedPath: selectedPath)
+    }
+
+    /// The last paste can be undone while every target still holds what the paste wrote.
+    /// Any later edit of a target (slider, crop, heal, reset) makes it unavailable.
+    var canUndoPasteAdjustments: Bool {
+        guard engineReady, !isExporting, !isCropToolActive, !isScratchToolActive,
+              let record = pasteUndo
+        else { return false }
+        return record.entries.allSatisfy { entry in
+            frames.contains(where: { $0.path == entry.path }) && frameEdits[entry.path] == entry.after
+        }
+    }
+
+    /// Put back each target's edit from before the last paste. A target that had no sidecar
+    /// before the paste has its sidecar removed again, as Reset does.
+    func undoPasteAdjustments() async {
+        guard canUndoPasteAdjustments, let record = pasteUndo else { return }
+        pasteUndo = nil
+        let count = record.entries.count
+        adjustmentNotice = "Undid paste on \(count == 1 ? "1 image" : "\(count) images")"
+        await flushPendingSaves()
+
+        let selectedPath = selectedFramePath
+        var changedPaths: [String] = []
+        for entry in record.entries {
+            let path = entry.path
+            guard let frame = frames.first(where: { $0.path == path }) else { continue }
+            previewMemo.invalidate(path: path)
+            frameEdits[path] = entry.before
+            if entry.hadSidecar {
+                dirtyPaths.insert(path)
+                await persistEdit(for: path)
+            } else {
+                dirtyPaths.remove(path)
+                let gotAccess = beginFileAccess(for: frame.url)
+                defer {
+                    if gotAccess {
+                        endFileAccess(for: frame.url)
+                    }
+                }
+                do {
+                    _ = try await backend.resetConfig(path: path)
+                    pathsWithSidecar.remove(path)
+                } catch {
+                    previewError = "Could not undo paste: \(error.localizedDescription)"
+                }
+            }
+            changedPaths.append(path)
+        }
+        refreshAfterEditChange(paths: changedPaths, selectedPath: selectedPath)
+    }
+
+    private func refreshAfterEditChange(paths changedPaths: [String], selectedPath: String?) {
+        if let selectedPath, changedPaths.contains(selectedPath) {
+            refreshPreviewNow()
+        }
+        let thumbPaths = changedPaths.filter { $0 != selectedPath }
         guard !thumbPaths.isEmpty else { return }
         Task { @MainActor in
             for path in thumbPaths {

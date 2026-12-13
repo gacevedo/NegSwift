@@ -108,6 +108,9 @@ Work incrementally per **`PLAN.md`**. Each milestone must be **manually testable
 | **M17** | **In** (automated) — Auto-orient people upright (Vision face roll, NegSwift-only) |
 | **M18** | **Done** — Roll-average parity: renders NegPy desktop roll baselines, Cast average, manual D-min/D-max |
 | **M19** | **Dropped** — Match frames on this roll: a roll baseline overrides per-frame autos; roll matching stays in NegPy desktop (M18 renders it) |
+| **M20** | **Done** — Copy Adjustments sheet picks groups; Paste applies to the selection; ⌘Z undoes the last paste; Swift-only |
+| **M21** | Planned — Hold to compare + clipping overlay |
+| **M22** | Planned — Watch a folder while scanning |
 | **S0–S15** | Native Swift engine — **S13 automated done** (optional S13l; human rows open). S13m export perf is in. S14 RAW look is in. S15 Square First (auto straighten, rotation only) is in. Checklist § S0–S15 |
 
 **Current status (2026-12-12):** M0–M16 feature complete. Oracle pin **NegPy 0.71.1** (native block-median grid trims symmetrically, as NegPy BOUNDS_VERSION 9) — native **P0** default-path parity signed off; **P1** edit-path parity automated (Oklab saturation, Toe/Shoulder knee warp, heal optical paint gate) — human rows in [docs/MANUAL_TEST_CHECKLIST.md](docs/MANUAL_TEST_CHECKLIST.md). **M16** — Swift is the default and only shipped app backend; Python oracle via `NegSwift-Python` scheme and `make compare-*` (dev only). Native engine **S14** is in; **S13m** export perf is in. **M12** manual benches and **S13 human rows** remain — [docs/PERFORMANCE.md](docs/PERFORMANCE.md). Camera RAW on the Swift backend needs Homebrew `libraw`. `NEGSWIFT_LIBRAW=0 swift test` still builds the stub. iOS is out of scope (GPL vs App Store).
@@ -173,7 +176,7 @@ When adding a protocol method: update `ENGINE_PROTOCOL.md`, engine dispatcher, S
 
 ## Lite UI scope (v1)
 
-**In scope:** folder import, film strip, canvas preview, process mode, auto density/grade, density/grade/saturation, **zone tone (M15)** — shadows/highlights density and split grade, WB CMY, crop/rotation, **auto straighten (S15)** — Square First rotation only, no keystone, **auto-orient (M17)** — people and pets upright (face roll, then human and animal body pose), NegSwift-only, JPEG/TIFF export, **batch export (M14)** — all or multi-selected frames, sidecar persist, **scratch tool (M13)** — polyline along scratch/hair into `manual_heal_strokes`.
+**In scope:** folder import, film strip, canvas preview, process mode, auto density/grade, density/grade/saturation, **zone tone (M15)** — shadows/highlights density and split grade, WB CMY, crop/rotation, **auto straighten (S15)** — Square First rotation only, no keystone, **auto-orient (M17)** — people and pets upright (face roll, then human and animal body pose), NegSwift-only, JPEG/TIFF export, **batch export (M14)** — all or multi-selected frames, **copy / paste adjustments (M20)** — process, tone, color, dust, crop and heal groups onto the selection, sidecar persist, **scratch tool (M13)** — polyline along scratch/hair into `manual_heal_strokes`.
 
 **Out of scope (defer to full NegPy):** scanner/camera, dodge/burn, heal brush (paint), transport-line scratch tracer, lab/toning/finish panels, history/work prints, metadata gear library, soft proof, contact sheets, export presets/templates.
 

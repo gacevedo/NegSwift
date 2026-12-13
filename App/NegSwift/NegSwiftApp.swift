@@ -61,7 +61,43 @@ struct NegSwiftApp: App {
                 .disabled(!commandBridge.canOpenImport)
             }
 
+            // Replaces the standard Undo/Redo: AppKit gives ⌘Z to the first matching item even
+            // when it is disabled. Text fields get undo:/redo:; else Undo Last Heal (scratch
+            // tool on) or Undo Paste Adjustments.
+            CommandGroup(replacing: .undoRedo) {
+                Button(commandBridge.undoMenuTitle) {
+                    commandBridge.performUndoMenu()
+                }
+                .keyboardShortcut("z", modifiers: .command)
+                .disabled(!commandBridge.canUndoMenu)
+
+                Button("Redo") {
+                    commandBridge.performRedoMenu()
+                }
+                .keyboardShortcut("z", modifiers: [.command, .shift])
+                .disabled(!commandBridge.isEditingText)
+            }
+
             CommandGroup(after: .pasteboard) {
+                Divider()
+                Button("Copy Adjustments…") {
+                    commandBridge.performCopyAdjustments()
+                }
+                .keyboardShortcut("c", modifiers: [.command, .shift])
+                .disabled(!commandBridge.canCopyAdjustments)
+
+                Button("Copy Adjustments (Last Choice)") {
+                    commandBridge.performCopyAdjustmentsWithLastChoice()
+                }
+                .keyboardShortcut("c", modifiers: [.command, .shift, .option])
+                .disabled(!commandBridge.canCopyAdjustments)
+
+                Button(commandBridge.pasteAdjustmentsTitle) {
+                    commandBridge.performPasteAdjustments()
+                }
+                .keyboardShortcut("v", modifiers: [.command, .shift])
+                .disabled(!commandBridge.canPasteAdjustments)
+
                 Divider()
                 Button("Reset Adjustments…") {
                     commandBridge.performResetAdjustments()
@@ -96,11 +132,6 @@ struct NegSwiftApp: App {
                 .keyboardShortcut("s", modifiers: .shift)
                 .disabled(!commandBridge.canToggleScratchTool)
 
-                Button("Undo Last Heal") {
-                    commandBridge.performUndoLastHeal()
-                }
-                .keyboardShortcut("z", modifiers: .command)
-                .disabled(!commandBridge.canUndoLastHeal)
             }
         }
         Settings {

@@ -11,6 +11,7 @@ struct ContentView: View {
     @Bindable var commandBridge: MainWindowCommandBridge
     @State private var showExportSheet = false
     @State private var showResetDialog = false
+    @State private var showCopySheet = false
     @State private var previewZoom = PreviewCanvasZoom.fit
     @State private var zoomToggleNonce = 0
 
@@ -48,6 +49,9 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showAbout) {
             AboutView()
+        }
+        .sheet(isPresented: $showCopySheet) {
+            CopyAdjustmentsSheet(session: engineSession)
         }
         .confirmationDialog(
             "Reset adjustments?",
@@ -91,6 +95,10 @@ struct ContentView: View {
         .onChange(of: showExportSheet) { _, _ in syncCommandBridgeState() }
         .onChange(of: showAbout) { _, _ in syncCommandBridgeState() }
         .onChange(of: showResetDialog) { _, _ in syncCommandBridgeState() }
+        .onChange(of: showCopySheet) { _, _ in syncCommandBridgeState() }
+        .onChange(of: engineSession.adjustmentClipboard) { _, _ in syncCommandBridgeState() }
+        .onChange(of: engineSession.canUndoPasteAdjustments) { _, _ in syncCommandBridgeState() }
+        .onChange(of: engineSession.selectedFrameIDs) { _, _ in syncCommandBridgeState() }
         .overlay {
             if UITestSupport.isActive {
                 ZStack {
@@ -198,11 +206,23 @@ struct ContentView: View {
         commandBridge.resetAdjustments = {
             showResetDialog = true
         }
+        commandBridge.undoPasteAdjustments = {
+            Task { await engineSession.undoPasteAdjustments() }
+        }
+        commandBridge.copyAdjustments = {
+            showCopySheet = true
+        }
+        commandBridge.copyAdjustmentsWithLastChoice = {
+            engineSession.copyAdjustments(groups: AdjustmentGroup.lastChoice(in: AppPreferencesStorage.defaults))
+        }
+        commandBridge.pasteAdjustments = {
+            Task { await engineSession.pasteAdjustments() }
+        }
         syncCommandBridgeState()
     }
 
     private func syncCommandBridgeState() {
-        let modalOpen = showExportSheet || showAbout || showResetDialog
+        let modalOpen = showExportSheet || showAbout || showResetDialog || showCopySheet
         commandBridge.canOpenImport = engineSession.engineReady
         commandBridge.canOpenExport = engineSession.engineReady
             && !engineSession.frames.isEmpty
@@ -222,6 +242,14 @@ struct ContentView: View {
         commandBridge.canResetAdjustments = engineSession.engineReady
             && engineSession.selectedFrameID != nil
             && !engineSession.isExporting
+            && !modalOpen
+        commandBridge.canCopyAdjustments = engineSession.engineReady
+            && engineSession.selectedFrameID != nil
+            && !modalOpen
+        commandBridge.canPasteAdjustments = engineSession.canPasteAdjustments
+            && !modalOpen
+        commandBridge.pasteGroupsSummary = engineSession.adjustmentClipboard?.groupsSummary ?? ""
+        commandBridge.canUndoPasteAdjustments = engineSession.canUndoPasteAdjustments
             && !modalOpen
     }
 
@@ -278,6 +306,21 @@ struct ContentView: View {
                         ErrorNotice(message: error, accessibilityID: "negSwift.previewError") {
                             engineSession.clearPreviewError()
                         }
+                    }
+                    if let notice = engineSession.adjustmentNotice {
+                        Text(notice)
+                            .font(.callout)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
+                            .glassEffect(in: .capsule)
+                            .allowsHitTesting(false)
+                            .accessibilityIdentifier("negSwift.adjustmentNotice")
+                            .task(id: notice) {
+                                try? await Task.sleep(for: .seconds(4))
+                                if engineSession.adjustmentNotice == notice {
+                                    engineSession.clearAdjustmentNotice()
+                                }
+                            }
                     }
                     if let hint = toolHint {
                         Text(hint)

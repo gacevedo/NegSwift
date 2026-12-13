@@ -327,6 +327,30 @@ NegSwift-only (NegPy has no equivalent). Face roll decides the quarter turn; hum
 
 ---
 
+## M20 — Copy and paste adjustments ✅
+
+See [PLAN.md](../PLAN.md) §7 M20. Swift-only; each target saves its own full sidecar.
+
+- [x] Automated: group rules — default groups, tone only, hand crop, auto crop pastes as armed, heal strokes replace (`AdjustmentPasteTests`)
+- [x] Automated: live paste writes target sidecars, keeps the target's other edits and leaves the source alone; paste is off while the crop tool is on (`EngineSessionPasteAdjustmentsTests`)
+- [x] Human: edit frame A, **Edit ▸ Copy Adjustments…** (⌘⇧C); sheet reads "From A"; Copy. ⌘-click B and C, ⌘⇧V — pastes at once, no sheet; notice reads "Pasted … to 2 images · ⌘Z to undo"; strip thumbs and canvas update
+- [x] Human: copy only **Color**, paste onto a frame with a Density edit — Density is unchanged
+- [x] Human: paste **Crop & Rotation** from an auto-cropped frame — each target crops to its own borders
+- [x] Human: paste onto a B&W frame never opened (autodetect on, Process & Auto off) — it stays B&W
+- [x] Human: group choice in the Copy sheet is remembered after it closes and after relaunch
+- [x] Human: Edit menu reads **Paste Adjustments (Tone, Color)** for what was copied
+- [x] Human: **Copy Adjustments (Last Choice)** (⌥⌘⇧C) copies with no sheet, using the last choice
+- [x] Human: open a pasted frame in NegPy desktop — same density / grade / WB
+- [x] Automated: Undo Paste puts back each target's edit and sidecar, removes sidecars the paste created, and turns off once a target is edited (`EngineSessionPasteAdjustmentsTests`); ⌘Z picks heal undo first (`MainWindowCommandBridgeTests`)
+- [x] Automated: Shadows Density and heal brush size moved back to default reach the sidecar (`zoneToneBackToZeroReachesTheSidecar`)
+- [x] Human: paste onto 3 frames, ⌘Z — Edit menu reads **Undo Paste Adjustments**; thumbs and canvas return to before; quit and reopen — values are the old ones
+- [x] Human: paste, then move a slider on a target — ⌘Z no longer undoes the paste
+- [x] Human: scratch tool on, commit a heal, ⌘Z — Edit menu reads **Undo Last Heal** and removes the stroke
+- [x] Human: ⌘Z / ⌘⇧Z in the export long-edge field undo and redo typing, not a paste
+- [x] Automated: Edit ▸ Undo routes to a focused text field, else to heal / paste undo (`undoMenuGoesToTheTextFieldWhileEditing`); undo stays on after the selected target re-renders with app-default autos (`undoStaysOnAfterTheSelectedTargetSettles`)
+
+---
+
 ## UI modernization — Phase 1 (layout)
 
 Sidebar is the film strip only; adjustments live in a trailing inspector; window title shows the frame. No engine or protocol change.

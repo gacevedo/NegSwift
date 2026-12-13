@@ -61,6 +61,7 @@ final class ScratchCaptureNSView: NSView {
     private var shouldHoldKeyboardFocus = false
     private var keyMonitor: Any?
     private var mouseMonitor: Any?
+    private var windowObservers: [NSObjectProtocol] = []
     private var isBrushCursorHidden = false
 
     private let clickDragThreshold: CGFloat = 5
@@ -73,6 +74,7 @@ final class ScratchCaptureNSView: NSView {
 
     deinit {
         removeMonitors()
+        removeWindowObservers()
         restoreCursor()
     }
 
@@ -82,11 +84,38 @@ final class ScratchCaptureNSView: NSView {
             window.acceptsMouseMovedEvents = true
             installKeyMonitorIfNeeded()
             installMouseMonitorIfNeeded()
+            installWindowObservers(for: window)
             syncCursor()
         } else {
             removeMonitors()
+            removeWindowObservers()
             restoreCursor()
         }
+    }
+
+    /// A sheet or alert over the canvas takes key: show the cursor and drop the brush ring at once.
+    private func installWindowObservers(for window: NSWindow) {
+        removeWindowObservers()
+        let center = NotificationCenter.default
+        let names: [Notification.Name] = [
+            NSWindow.willBeginSheetNotification,
+            NSWindow.didEndSheetNotification,
+            NSWindow.didResignKeyNotification,
+            NSWindow.didBecomeKeyNotification,
+        ]
+        windowObservers = names.map { name in
+            center.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.needsDisplay = true
+                    self?.syncCursor()
+                }
+            }
+        }
+    }
+
+    private func removeWindowObservers() {
+        windowObservers.forEach(NotificationCenter.default.removeObserver)
+        windowObservers = []
     }
 
     func refreshAfterSwiftUIUpdate() {
@@ -199,8 +228,11 @@ final class ScratchCaptureNSView: NSView {
     private func installMouseMonitorIfNeeded() {
         guard mouseMonitor == nil else { return }
         mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { [weak self] event in
-            guard let self, self.window === event.window else { return event }
-            self.syncCursor()
+            // Every window, not only ours: moving onto a sheet over the canvas must show the cursor again.
+            guard let self else { return event }
+            if self.syncCursor() {
+                self.needsDisplay = true
+            }
             return event
         }
     }
@@ -247,6 +279,9 @@ final class ScratchCaptureNSView: NSView {
     }
 
     private func isMouseOverImageForCursor() -> Bool {
+        guard let window, window.isKeyWindow, window.attachedSheet == nil, NSApp.modalWindow == nil,
+              NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == window.windowNumber
+        else { return false }
         let point = currentMouseLocation()
         guard imageRect.contains(point) else { return false }
         return cursorClipRect.contains(point)
@@ -260,19 +295,22 @@ final class ScratchCaptureNSView: NSView {
         return interactionRect
     }
 
-    private func syncCursor() {
+    /// Returns true when the cursor changed between hidden and shown.
+    @discardableResult
+    private func syncCursor() -> Bool {
         let hideCursor = isMouseOverImageForCursor()
         if hideCursor {
-            guard !isBrushCursorHidden else { return }
+            guard !isBrushCursorHidden else { return false }
             isBrushCursorHidden = true
             NSCursor.hide()
         } else {
-            guard isBrushCursorHidden else { return }
+            guard isBrushCursorHidden else { return false }
             isBrushCursorHidden = false
             NSCursor.unhide()
             NSCursor.arrow.set()
         }
         UITestSupport.reportScratchSystemCursorHidden(isBrushCursorHidden)
+        return true
     }
 
     private func restoreCursor() {

@@ -100,4 +100,29 @@ final class NegSwiftScratchToolUITests: NegSwiftUITestCase {
         brushSize.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).hover()
         try waitForScratchSystemCursor(hidden: false)
     }
+
+    /// A dialog over the canvas takes the pointer: the scratch tool must not hide the cursor under it.
+    func testScratchToolShowsCursorWhileResetDialogIsOpen() throws {
+        try relaunch(importPath: Self.makeTemporaryScanCopy().path)
+        try waitForEngineReady()
+        try waitForImportComplete()
+
+        try setScratchToolActive(true)
+
+        let canvas = try previewCanvas()
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).hover()
+        try waitForScratchSystemCursor(hidden: true)
+
+        app.buttons["Reset Adjustments…"].click()
+        let cancel = app.buttons["Cancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        try waitForScratchSystemCursor(hidden: false)
+
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).hover()
+        try waitForScratchSystemCursor(hidden: false)
+
+        cancel.click()
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).hover()
+        try waitForScratchSystemCursor(hidden: true)
+    }
 }

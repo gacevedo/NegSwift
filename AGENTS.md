@@ -105,7 +105,7 @@ Work incrementally per **`PLAN.md`**. Each milestone must be **manually testable
 | **M15** | **Done** — Zone tone controls (shadows/highlights density + split grade) |
 | **M16** | **Done** — Build-time engine selection; Swift default — [docs/ENGINE_SELECTION.md](docs/ENGINE_SELECTION.md) |
 | **M17** | **In** (automated) — Auto-orient people upright (Vision face roll, NegSwift-only) |
-| **M18** | **In** (automated) — Roll-average parity: renders NegPy desktop roll baselines, Cast average, manual D-min/D-max; human rows open |
+| **M18** | **Done** — Roll-average parity: renders NegPy desktop roll baselines, Cast average, manual D-min/D-max |
 | **M19** | **Planned** — Match frames on this roll (lite Roll Analysis; needs M18) |
 | **S0–S15** | Native Swift engine — **S13 automated done** (optional S13l; human rows open). S13m export perf is in. S14 RAW look is in. S15 Square First (auto straighten, rotation only) is in. Checklist § S0–S15 |
 

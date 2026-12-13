@@ -33,8 +33,8 @@ NegPy **0.71.1** oracle pin (bumped from 0.70.0 with the native port of NegPy's 
 | **M15** Zone tone controls | **Done** | Shadows/Highlights Density + Shadows/Highlights Grade (ISO-R split grade), same as NegPy Tone panel |
 | **M16** Build-time engine | **Done** | Runtime toggle removed; **Swift default**; oracle via `NegSwift-Python` scheme. See §7 M16, [docs/ENGINE_SELECTION.md](docs/ENGINE_SELECTION.md) |
 | **M17** Auto-orient (people and pets) | **In** (automated) | NegSwift-only, not in NegPy. `AutoOrient` (Vision on a quick 512 px positive of the `open` detection buffer) picks the quarter turn before auto crop, once per new scan: face roll first, human body pose (neck and shoulders, all four orientations) when no face settles it, then animal body pose (lying or standing cats and dogs, body across the frame head-up) when the animal recognizer finds one. Frames without people or pets stay as scanned. Preferences **Turn people and pets upright**, on by default. Swift backend only; sidecar extras `negswift_auto_orient` / `negswift_auto_orient_checked`. |
-| **M18** Roll-average parity | **In** (automated) | Swift engine renders with the roll baseline a NegPy desktop sidecar carries (`use_luma_average` / `use_color_average` + `locked_floors` / `locked_ceils`), the roll Cast average (`use_cast_average` / `locked_neutral_axis`, C-41) and manual D-min/D-max. `RollBaseline.swift`; `make compare-m18`. Human rows open. See §7 M18 |
-| **M19** Match frames on this roll | **Planned** (needs M18) | Lite Roll Analysis: the open folder is the roll; one action pools bounds across frames and writes the baseline to each sidecar; per-frame Use roll average / Measure alone. No library, virtual rolls or scenes. See §7 M19 |
+| **M18** Roll-average parity | **Done** | Swift engine renders with the roll baseline a NegPy desktop sidecar carries (`use_luma_average` / `use_color_average` + `locked_floors` / `locked_ceils`), the roll Cast average (`use_cast_average` / `locked_neutral_axis`, C-41) and manual D-min/D-max. `RollBaseline.swift`; `make compare-m18`. Human rows done. See §7 M18 |
+| **M19** Match frames on this roll | **Planned** (M18 done) | Lite Roll Analysis: the open folder is the roll; one action pools bounds across frames and writes the baseline to each sidecar; per-frame Use roll average / Measure alone. No library, virtual rolls or scenes. See §7 M19 |
 | **S0–S15** Native Swift engine | **S13 done** (human + optional S13l) | S13a–m done (through export perf). Optional **S13l** (Metal dust / autocrop / histograms) only if profiling shows hot CPU stages. S14 RAW look is in. S15 Square First (rotation only) is in. See §14 |
 
 **Resume here:** **M12 manual benches** on a real ≥20 MP scan ([docs/PERFORMANCE.md](docs/PERFORMANCE.md)); **S13 human rows** in [docs/MANUAL_TEST_CHECKLIST.md](docs/MANUAL_TEST_CHECKLIST.md) § S13; then **release smoke** (M10 checklist) and sign/notarize per [docs/RELEASE.md](docs/RELEASE.md). Native engine **S13m** export perf is in (`target_px` prints at export long edge, reuses preview cache, `make compare-s9-target`, `ExportPerfTests`). Full-res `original` export and JPEG/TIFF encode still use CPU readback by design.
@@ -984,7 +984,7 @@ Maps to Swift active compilation condition `NEGSWIFT_ENGINE_SWIFT` or `NEGSWIFT_
 
 ---
 
-### M18 — Roll-average parity (in, automated)
+### M18 — Roll-average parity (done)
 
 **Why:** NegPy desktop **Roll Analysis** writes the roll's baseline into each frame's config: `use_luma_average`, `use_color_average`, `locked_floors`, `locked_ceils` (and, for Cast, `use_cast_average` + `locked_neutral_axis`). The Swift engine reads none of these outside `ConfigMigrations.swift`, so a folder analyzed in NegPy desktop renders in NegSwift with per-frame metering. Prints then do not match desktop, and nothing tells the user. This is a parity bug, not new scope: no analysis runs in NegSwift.
 
@@ -1167,7 +1167,7 @@ NegSwift is **macOS-only**. `Packages/NegSwiftEngine` exists to replace the Pyth
 4. **Ship:** Sign and notarize per `docs/RELEASE.md` when ready to distribute.
 5. **M16:** Build-time engine selection — **Done**. See §7 M16, [docs/ENGINE_SELECTION.md](docs/ENGINE_SELECTION.md).
 6. **Native engine S13:** **S13a–m done**; optional **S13l** if profiling shows hot CPU stages. Close remaining human rows in the checklist. See §14.
-7. **M18:** Roll-average parity — **in (automated)**; human rows in the checklist (Roll Analysis folder from NegPy desktop 0.71). See §7 M18.
+7. **M18:** Roll-average parity — **Done**. See §7 M18.
 8. **M19:** Match Frames on This Roll (after M18). See §7 M19.
 
 ---

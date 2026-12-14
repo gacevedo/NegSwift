@@ -3,6 +3,7 @@
 //  NegSwift
 //
 
+import AppKit
 import SwiftUI
 
 struct ContentView: View {
@@ -19,6 +20,70 @@ struct ContentView: View {
     @State private var isImportDropTargeted = false
 
     var body: some View {
+        splitView
+            .onAppear {
+                wireCommandBridge()
+            }
+            .onChange(of: engineSession.selectedFrameID) { _, _ in
+                guard !(UITestSupport.isActive && UITestSupport.canvasZoomToMaxDisplayScale) else {
+                    syncCommandBridgeState()
+                    return
+                }
+                previewZoom = .fit
+                syncCommandBridgeState()
+            }
+            .onChange(of: commandBridgeInputs) { _, _ in syncCommandBridgeState() }
+            .overlay {
+                if UITestSupport.isActive {
+                    ZStack {
+                        CanvasZoomUITestReporterView()
+                        ScratchCursorUITestReporterView()
+                    }
+                }
+            }
+    }
+
+    /// Everything ``syncCommandBridgeState()`` reads. One `onChange` on this keeps `body`
+    /// small enough for the CI compiler to type-check in time.
+    private struct CommandBridgeInputs: Equatable {
+        let engineReady: Bool
+        let frameCount: Int
+        let isExporting: Bool
+        let isCropToolActive: Bool
+        let isScratchToolActive: Bool
+        let scratchHealRevision: Int
+        let previewImage: NSImage?
+        let exportSelectionCount: Int
+        let adjustmentClipboard: AdjustmentClipboard?
+        let canUndoPasteAdjustments: Bool
+        let selectedFrameIDs: Set<UUID>
+        let showExportSheet: Bool
+        let showAbout: Bool
+        let showResetDialog: Bool
+        let showCopySheet: Bool
+    }
+
+    private var commandBridgeInputs: CommandBridgeInputs {
+        CommandBridgeInputs(
+            engineReady: engineSession.engineReady,
+            frameCount: engineSession.frames.count,
+            isExporting: engineSession.isExporting,
+            isCropToolActive: engineSession.isCropToolActive,
+            isScratchToolActive: engineSession.isScratchToolActive,
+            scratchHealRevision: engineSession.scratchHealRevision,
+            previewImage: engineSession.previewImage,
+            exportSelectionCount: engineSession.exportSelectionCount,
+            adjustmentClipboard: engineSession.adjustmentClipboard,
+            canUndoPasteAdjustments: engineSession.canUndoPasteAdjustments,
+            selectedFrameIDs: engineSession.selectedFrameIDs,
+            showExportSheet: showExportSheet,
+            showAbout: showAbout,
+            showResetDialog: showResetDialog,
+            showCopySheet: showCopySheet
+        )
+    }
+
+    private var splitView: some View {
         NavigationSplitView {
             sidebar
                 .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 360)
@@ -73,40 +138,6 @@ struct ContentView: View {
             Text("Returns to default settings and removes the saved .negpy sidecar. This cannot be undone.")
         }
         .navigationSplitViewStyle(.balanced)
-        .onAppear {
-            wireCommandBridge()
-        }
-        .onChange(of: engineSession.selectedFrameID) { _, _ in
-            guard !(UITestSupport.isActive && UITestSupport.canvasZoomToMaxDisplayScale) else {
-                syncCommandBridgeState()
-                return
-            }
-            previewZoom = .fit
-            syncCommandBridgeState()
-        }
-        .onChange(of: engineSession.engineReady) { _, _ in syncCommandBridgeState() }
-        .onChange(of: engineSession.frames.count) { _, _ in syncCommandBridgeState() }
-        .onChange(of: engineSession.isExporting) { _, _ in syncCommandBridgeState() }
-        .onChange(of: engineSession.isCropToolActive) { _, _ in syncCommandBridgeState() }
-        .onChange(of: engineSession.isScratchToolActive) { _, _ in syncCommandBridgeState() }
-        .onChange(of: engineSession.scratchHealRevision) { _, _ in syncCommandBridgeState() }
-        .onChange(of: engineSession.previewImage) { _, _ in syncCommandBridgeState() }
-        .onChange(of: engineSession.exportSelectionCount) { _, _ in syncCommandBridgeState() }
-        .onChange(of: showExportSheet) { _, _ in syncCommandBridgeState() }
-        .onChange(of: showAbout) { _, _ in syncCommandBridgeState() }
-        .onChange(of: showResetDialog) { _, _ in syncCommandBridgeState() }
-        .onChange(of: showCopySheet) { _, _ in syncCommandBridgeState() }
-        .onChange(of: engineSession.adjustmentClipboard) { _, _ in syncCommandBridgeState() }
-        .onChange(of: engineSession.canUndoPasteAdjustments) { _, _ in syncCommandBridgeState() }
-        .onChange(of: engineSession.selectedFrameIDs) { _, _ in syncCommandBridgeState() }
-        .overlay {
-            if UITestSupport.isActive {
-                ZStack {
-                    CanvasZoomUITestReporterView()
-                    ScratchCursorUITestReporterView()
-                }
-            }
-        }
     }
 
     private var sidebar: some View {

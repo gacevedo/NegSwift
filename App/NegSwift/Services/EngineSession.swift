@@ -103,6 +103,15 @@ final class EngineSession {
 
     private var exportTask: Task<[ExportResult], Error>?
     private var previewMemo = PreviewRenderMemo()
+    /// Hold to compare (M21): default-edit prints per path. The fingerprint holds only process
+    /// mode and framing, so tone and color edits keep the entry valid.
+    private var compareMemo = PreviewRenderMemo()
+    /// True while the compare key is held.
+    private(set) var isComparing = false
+    /// The default-edit print for ``compareImagePath``; nil until its render lands.
+    private(set) var compareImage: NSImage?
+    private var compareImagePath: String?
+    private var compareGeneration = 0
     /// Tests pin progressive first paint so UserDefaults backend does not change call counts.
     private var progressiveFirstPaintOverride: Bool?
 
@@ -137,6 +146,27 @@ final class EngineSession {
                 await self?.restartEnginePreservingWorkspace()
             }
         }
+    }
+
+    /// The image the canvas shows: the default-edit print while compare is held and ready, else the edit.
+    var canvasImage: NSImage? {
+        if isShowingCompare, let compareImage { return compareImage }
+        return previewImage
+    }
+
+    /// Compare is held and its print for the selected frame is on the canvas.
+    var isShowingCompare: Bool {
+        isComparing && compareImage != nil && compareImagePath == selectedFramePath
+    }
+
+    /// Compare is held but its print is still rendering.
+    var isLoadingCompare: Bool {
+        isComparing && !isShowingCompare
+    }
+
+    var canCompare: Bool {
+        engineReady && previewImage != nil && selectedFramePath != nil
+            && !isCropToolActive && !isScratchToolActive && !isExporting
     }
 
     var currentEdit: FrameEditState {
@@ -406,6 +436,7 @@ final class EngineSession {
 
         let selectedPath = selectedFramePath
         let resetsSelected = selectedPath.map { targetPaths.contains($0) } ?? false
+        endCompare()
 
         previewDebounce.cancel()
         saveDebounce.cancel()
@@ -484,6 +515,93 @@ final class EngineSession {
                 await refreshThumbnail(for: path)
             }
         }
+    }
+
+    // MARK: - Hold to compare (M21)
+
+    /// Show the frame at default edit state (same framing) until ``endCompare()``.
+    func beginCompare() {
+        guard !isComparing, canCompare,
+              let path = selectedFramePath,
+              let frame = frames.first(where: { $0.path == path })
+        else { return }
+        isComparing = true
+        let config = compareConfig(for: path)
+        let settings = PreviewRenderSettings(preferences: preferences)
+        let fingerprint = PreviewMemoFingerprint.make(pipelineConfig: config, settings: settings, cropPreviewFull: false)
+        if let entry = compareMemo.get(path: path, fingerprint: fingerprint) {
+            compareImage = entry.image
+            compareImagePath = path
+            return
+        }
+        compareImage = nil
+        compareImagePath = nil
+        compareGeneration += 1
+        let generation = compareGeneration
+        Task {
+            await renderCompare(
+                frame: frame,
+                config: config,
+                settings: settings,
+                fingerprint: fingerprint,
+                generation: generation
+            )
+        }
+    }
+
+    /// Back to the edit. A compare render still in flight lands in the memo for the next hold.
+    func endCompare() {
+        isComparing = false
+    }
+
+    private func compareConfig(for path: String) -> FrameEditState {
+        let edit = frameEdits[path] ?? defaultEditState()
+        return pipelineConfig(for: edit.compareBaseline(defaults: defaultEditState()))
+    }
+
+    private func renderCompare(
+        frame: ScanFrame,
+        config: FrameEditState,
+        settings: PreviewRenderSettings,
+        fingerprint: String,
+        generation: Int
+    ) async {
+        let gotAccess = beginFileAccess(for: frame.url)
+        defer {
+            if gotAccess {
+                endFileAccess(for: frame.url)
+            }
+        }
+        let result: RenderResult
+        do {
+            result = try await engineRender(
+                path: frame.path,
+                longEdgePx: settings.longEdgePx,
+                preferGPU: settings.preferGPU,
+                config: config,
+                cropPreviewFull: false
+            )
+        } catch {
+            return
+        }
+        let image: NSImage?
+        if let native = result.nativePreview {
+            image = Self.nsImage(from: native)
+        } else if let base64 = result.imageBase64 {
+            image = await decodePreviewImage(base64: base64, format: result.previewFormat)
+        } else {
+            image = nil
+        }
+        guard let image else { return }
+        compareMemo.store(
+            path: frame.path,
+            fingerprint: fingerprint,
+            image: image,
+            pixelSize: CGSize(width: result.width, height: result.height)
+        )
+        guard generation == compareGeneration else { return }
+        compareImage = image
+        compareImagePath = frame.path
     }
 
     // MARK: - Copy / paste adjustments (M20)
@@ -619,6 +737,7 @@ final class EngineSession {
 
     func setCropToolActive(_ active: Bool) {
         guard isCropToolActive != active else { return }
+        endCompare()
         clearFineRotationInteraction()
         if active {
             if isScratchToolActive {
@@ -649,6 +768,7 @@ final class EngineSession {
 
     func setScratchToolActive(_ active: Bool) {
         guard isScratchToolActive != active else { return }
+        endCompare()
         if active {
             if isCropToolActive {
                 setCropToolActive(false)
@@ -1397,6 +1517,7 @@ final class EngineSession {
         isPreviewSettled = false
         isPreviewDraft = false
         previewMemo.clear()
+        compareMemo.clear()
 
         if clearWorkspace {
             clearFilmStrip()
@@ -1448,6 +1569,7 @@ final class EngineSession {
         let previewGen = previewGeneration
         stripGeneration += 1
         previewMemo.clear()
+        compareMemo.clear()
 
         for index in frames.indices {
             updateFrame(at: index) {
@@ -1737,6 +1859,7 @@ final class EngineSession {
     }
 
     private func clearPreviewForEmptySelection() {
+        endCompare()
         isCropToolActive = false
         isCropOverlayReady = false
         isScratchToolActive = false
@@ -1759,6 +1882,7 @@ final class EngineSession {
         selectStart: CFAbsoluteTime
     ) async {
         clearFineRotationInteraction()
+        endCompare()
         isCropToolActive = false
         isCropOverlayReady = false
         isScratchToolActive = false
@@ -2518,6 +2642,7 @@ final class EngineSession {
         isPreviewSettled = false
         isPreviewDraft = false
         previewMemo.clear()
+        compareMemo.clear()
     }
 
     private func previewMemoFingerprint(for path: String, cropPreviewFull: Bool) -> String {
@@ -2742,6 +2867,10 @@ final class EngineSession {
 
     func setPreviewImageForTests(_ image: NSImage?) {
         previewImage = image
+    }
+
+    func compareConfigForTests(path: String) -> FrameEditState {
+        compareConfig(for: path)
     }
 
     func storePreviewMemoForTests(path: String, image: NSImage, pixelSize: CGSize) {

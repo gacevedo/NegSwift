@@ -56,6 +56,7 @@ Each new scan gets a sensible starting point, and you can turn each step off in 
 | Return | Apply the crop, or heal the scratch you traced |
 | Esc | Clear the scratch points you placed |
 | ⌘Z | Undo last heal (scratch tool) |
+| `\` (hold) | Compare with default settings |
 | ⌃⌘I | Show or hide the inspector |
 
 Pinch to zoom the preview, and scroll to pan when zoomed in.

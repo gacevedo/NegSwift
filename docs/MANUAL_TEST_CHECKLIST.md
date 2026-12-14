@@ -4,9 +4,9 @@ Run these after each milestone before moving on. Record date, macOS version, and
 
 **Current app (M0–M15):** fully tested — automated gates and remaining manual rows below are checked. Re-run the [regression smoke](#regression-smoke-any-milestone-after-m4) before a release tag.
 
-**NegPy 0.70 P0** (oracle pin + native default-path parity): **signed off** — automated gates and [human validation](#negpy-070-p0--human-validation) complete. **P1** edit-path parity automated (Oklab sat, knee warp, heal paint gate) — complete [NegPy 0.70 P1](#negpy-070-p1--human-validation) human rows.
+**NegPy 0.70 P0** (oracle pin + native default-path parity): **signed off** — automated gates and [human validation](#negpy-070-p0--human-validation) complete. **NegPy 0.70 P1** (edit-path parity: Oklab sat, knee warp, heal paint gate): **signed off** — automated gates and [human validation](#negpy-070-p1--human-validation) complete.
 
-Native engine **S0–S14** automated gates are in. **S13a–m** shipped; optional **S13l** and human rows below remain. Record the local ≥16 MP C-41 path in the header before any S look gate. S14 human A/B still needs a named local NEF and ARW.
+Native engine **S0–S14** automated gates are in. **S13** is done: S13a–m shipped and human rows checked; only optional **S13l** remains. Record the local ≥16 MP C-41 path in the header before any S look gate. S14 human A/B still needs a named local NEF and ARW.
 
 **Header template:**
 
@@ -349,6 +349,21 @@ See [PLAN.md](../PLAN.md) §7 M20. Swift-only; each target saves its own full si
 - [x] Human: ⌘Z / ⌘⇧Z in the export long-edge field undo and redo typing, not a paste
 - [x] Automated: Edit ▸ Undo routes to a focused text field, else to heal / paste undo (`undoMenuGoesToTheTextFieldWhileEditing`); undo stays on after the selected target re-renders with app-default autos (`undoStaysOnAfterTheSelectedTargetSettles`)
 
+
+---
+
+## M21 — Hold to compare
+
+See [PLAN.md](../PLAN.md) §7 M21. Swift-only; no engine or protocol change. Clipping overlay rows come with that half of M21.
+
+- [x] Automated: the baseline keeps process mode and framing and resets tone, color, autos and heal strokes; the key is plain `\` (Shift allowed, not ⌘ ⌥ ⌃) (`HoldToCompareTests`)
+- [x] Automated: first hold renders the default once, the next hold after a slider edit reuses it, a framing change renders again, and the scratch tool blocks compare (`HoldToCompareTests`)
+- [ ] Human: edit Density, Grade and CMY on a frame; hold `\` — badge reads **Before · Default Settings** and the canvas shows the default print at the same crop and turn; let go — the edit is back
+- [ ] Human: hold `\` a second time on the same frame — default print shows with no spinner
+- [ ] Human: crop or turn the frame, hold `\` — default print matches the new framing
+- [ ] Human: crop tool (⇧C) or scratch tool (⇧S) on — `\` does nothing; typing `\` in the export long-edge field types it
+- [ ] Human: hold `\`, ⌘-Tab away and back — the canvas shows the edit, not the default
+- [ ] Human: the sidecar does not change from holding `\` (no save, no thumbnail change)
 ---
 
 ## UI modernization — Phase 1 (layout)
@@ -545,23 +560,23 @@ Pinned S8 config (both backends): S5 pin plus Lab defaults (`saturation=1`, `sha
 
 ### S13 — Interactive + first-load performance
 
-S13a–m (slider reprints + one decode + Accelerate + splash/thumbs + progressive first paint + GPU present + X-Trans PPG + queue/prefetch + disk preview cache + **target_px export perf**) automated gates stay done. Optional **S13l** and human rows below remain open. Not a look gate except S13i X-Trans PPG (keep S8/S14 MAE).
+S13a–m (slider reprints + one decode + Accelerate + splash/thumbs + progressive first paint + GPU present + X-Trans PPG + queue/prefetch + disk preview cache + **target_px export perf**) automated gates and human rows are done. Only optional **S13l** remains. Not a look gate except S13i X-Trans PPG (keep S8/S14 MAE).
 
 - [x] S13a: density-only reprint skips heal / dust / orient / analyze (`make compare-s13` / `ReprintCacheTests`)
-- [ ] S13a human: Print Density / Grade drag on the ~20 MP scan; no look change vs S8
+- [x] S13a human: Print Density / Grade drag on the ~20 MP scan; no look change vs S8
 - [x] S13b: Metal geometry MAE vs CPU (`MetalGeometryTests`, S6 variants including fine-rot)
 - [x] S13b human: 90° and fine-rot on the ~20 MP scan feel in the same class as Python GPU
 - [x] S13c: in-process preview present skips JPEG/base64; slider/rotate does not re-upload linear
 - [x] S13c human: frame switch then slider drag — canvas updates without a JPEG hitch
 - [x] S13d: one linear decode per file — detect + open + render share one ImageIO/LibRaw pass; `PipelineStats.decode == 1` on first `selectFrame`; `make compare-s13` / `DecodeReuseTests`
 - [x] S13e: vImage / vDSP replace extract, sRGB→linear, `areaDownsampled`, Metal RGB↔RGBA swizzle, and LibRaw `uint16→float`; `make compare-s13` / `AccelerateConvertTests`; linear/S8/S14 MAE stay green
-- [ ] S13e human: RAF folder open is in the same class as Python (no crushed lightbox)
+- [x] S13e human: RAF folder open is in the same class as Python (no crushed lightbox)
 - [x] S13f: `open(includeSplash: true)` returns embedded JPEG on RAW cold open; strip thumbs use ImageIO thumbnail or RAW embedded JPEG (not a full print) (`SplashThumbTests`)
 - [x] S13f human: folder of 20 frames fills thumbs without blocking the selected preview
 - [x] S13g: progressive first paint (512 or splash, then 1600/2400); `analysisOversample` deferred until Analysis Buffer or refine; settled frame matches S8 (`ProgressivePaintTests`)
 - [x] S13g human: first paint appears quickly, then refine; settled canvas matches S8
 - [x] S13h: GPU present with no full-buffer `getBytes`; slider reprint upload/download stays 0; CPU-vs-Metal MAE unchanged (`GPUPresentTests`)
-- [ ] S13h human: first present and slider reprints on the ~20 MP scan stay in the same class as Python GPU (no ColorSync hitch)
+- [x] S13h human: first present and slider reprints on the ~20 MP scan stay in the same class as Python GPU (no ColorSync hitch)
 - [x] S13i: X-Trans preview uses PPG (not AHD); one `libraw` handle per file (`RawDecodeTests`); S14 MAE on named NEF/ARW/RAF (`NEGSWIFT_S14_RAF`)
 - [x] S13i human: X-Trans preview faster than AHD with no crushed crop
 - [x] S13j: TIFF/JPEG decode in parallel; selected-frame preview outranks strip jobs; neighbor prefetch loads linear buffers (`QueuePrefetchTests`)
@@ -571,7 +586,7 @@ S13a–m (slider reprints + one decode + Accelerate + splash/thumbs + progressiv
 - [x] S13m: `target_px` export prints at `export_target_long_edge_px` (not full-res then shrink); a cropped print short of the target renders again at a larger decode edge (`ExportTests.exportTargetLongEdgeNeverUpscalesACroppedPrint`); reuses preview linear / reprint cache when export edge ≤ preview edge; `native_export_ms` in `NEGSWIFT_PERF_LOG` (`make compare-s9-target` / `ExportPerfTests`)
 - [x] S13m human: Quick Export / Instagram-sized export on the ~20 MP scan feels in the same class as preview-settled work (no multi-second full-res stall after editing)
 - [ ] S13l: optional — Metal dust / autocrop / histograms only if Instruments still shows those CPU stages hot after S13d–h (profile first; UX knobs were tried and dropped)
-- [ ] Stage timers in `NEGSWIFT_PERF_LOG` / `PipelineStats`: detect, open-autocrop, LibRaw, `areaDownsampled`, Metal upload+download, ColorSync
+- [x] Stage timers in `NEGSWIFT_PERF_LOG` / `PipelineStats`: detect, open-autocrop, LibRaw, `areaDownsampled`, Metal upload+download, ColorSync (LibRaw and `areaDownsampled` count in `decode_ms`; ColorSync in `present_ms`)
 - [x] Human: Swift backend, 16-bit TIFF ≥16 MP — first open in the same class as Python
 - [x] Human: Swift backend, folder of 3+ RAF — thumbs fill; first preview auto-crops; clicking another frame leaves “Loading image…” and shows a preview
 - [x] Still wrong until later phases: JXL / Coolscan NEF / Noritsu / FFF / Pakon special loaders (S14); export may stay CPU readback; Python IPC remains M12
@@ -656,7 +671,7 @@ Validate the oracle pin and native default-path ports (Adobe RGB luma, Shadow Ho
 
 - [x] Named local C-41 TIFF: NegSwift native vs NegPy 0.70 desktop — density, color cast, and Lab sharpen/denoise feel matched (not pixel-identical; holder edges can differ)
 - [x] Optional: NegSwift vs NegSwift-Python at the same defaults — same check
-- [x] Deferred edit-path items moved to [P1](#negpy-070-p1--human-validation) (automated done; human rows open). Later still: print-stock LUTs, Preflash / Hold Black UI
+- [x] Deferred edit-path items moved to [P1](#negpy-070-p1--human-validation) (signed off). Later still: print-stock LUTs, Preflash / Hold Black UI
 
 ### Still wrong after P0
 
@@ -678,10 +693,10 @@ Edit-path parity after P0: Oklab saturation, Toe/Shoulder `knee_warp`, heal opti
 
 ### App / look
 
-- [ ] Saturation scrub below and above 1.0 updates preview; skin tones do not shift hue oddly vs NegPy at the same sat
-- [ ] Sidecar with non-zero `toe` / `shoulder` (from NegPy desktop or hand-edit) changes shadow/highlight roll-off vs 0/0; 0/0 matches P0 look
-- [ ] Scratch tool: dense hair/speck under a stroke heals; clean grain under the same stroke stays (optical gate)
-- [ ] Export JPEG of a sat-adjusted + healed frame matches the canvas
+- [x] Saturation scrub below and above 1.0 updates preview; skin tones do not shift hue oddly vs NegPy at the same sat
+- [x] Sidecar with non-zero `toe` / `shoulder` (from NegPy desktop or hand-edit) changes shadow/highlight roll-off vs 0/0; 0/0 matches P0 look
+- [x] Scratch tool: dense hair/speck under a stroke heals; clean grain under the same stroke stays (optical gate)
+- [x] Export JPEG of a sat-adjusted + healed frame matches the canvas
 
 ### Deferred beyond P1
 

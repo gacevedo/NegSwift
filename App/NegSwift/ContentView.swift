@@ -268,7 +268,7 @@ struct ContentView: View {
     @ViewBuilder
     private var previewPane: some View {
         ZStack {
-            if let image = engineSession.previewImage {
+            if let image = engineSession.canvasImage {
                 PreviewCanvasView(
                     session: engineSession,
                     zoom: $previewZoom,
@@ -281,6 +281,17 @@ struct ContentView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .importDropTarget(session: engineSession, isTargeted: $isImportDropTargeted)
+        .background {
+            CompareKeyMonitorView(
+                onBegin: { engineSession.beginCompare() },
+                onEnd: { engineSession.endCompare() }
+            )
+        }
+        .overlay(alignment: .top) {
+            if engineSession.isComparing {
+                compareBadge
+            }
+        }
         .overlay {
             if engineSession.isPreviewStale {
                 previewLoadingOverlay
@@ -384,6 +395,24 @@ struct ContentView: View {
             return "Drag the box to crop · Return or click outside to apply"
         }
         return nil
+    }
+
+    /// Hold to compare (M21): says the canvas shows default settings, not the edit.
+    private var compareBadge: some View {
+        HStack(spacing: 6) {
+            if engineSession.isLoadingCompare {
+                ProgressView()
+                    .controlSize(.small)
+            }
+            Text("Before · Default Settings")
+                .font(.callout.weight(.medium))
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
+        .glassEffect(in: .capsule)
+        .padding(.top, 12)
+        .allowsHitTesting(false)
+        .accessibilityIdentifier("negSwift.compareBadge")
     }
 
     private var previewLoadingOverlay: some View {

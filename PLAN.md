@@ -10,7 +10,7 @@ A macOS-only SwiftUI app that reuses **upstream NegPy** as a drop-in processing 
 
 ## Plan status (last updated: 2026-12-13)
 
-NegPy **0.71.1** oracle pin (bumped from 0.70.0 with the native port of NegPy's symmetric block-median trim, so auto bounds no longer change when an odd-sized frame is flipped or turned; 0.71 otherwise changes only desktop UI, rolls and scanners). Native **P0** (signed off at 0.70.0); **P1** edit-path parity automated (Oklab sat, knee warp, heal paint gate) — human validation open in [docs/MANUAL_TEST_CHECKLIST.md](docs/MANUAL_TEST_CHECKLIST.md).
+NegPy **0.71.1** oracle pin (bumped from 0.70.0 with the native port of NegPy's symmetric block-median trim, so auto bounds no longer change when an odd-sized frame is flipped or turned; 0.71 otherwise changes only desktop UI, rolls and scanners). Native **P0** (signed off at 0.70.0); **P1** edit-path parity (Oklab sat, knee warp, heal paint gate) signed off — automated and human rows in [docs/MANUAL_TEST_CHECKLIST.md](docs/MANUAL_TEST_CHECKLIST.md).
 
 | Milestone | Status | Notes |
 |-----------|--------|-------|
@@ -27,7 +27,7 @@ NegPy **0.71.1** oracle pin (bumped from 0.70.0 with the native port of NegPy's 
 | **M9b** NegPy submodule | **Done** | `Vendor/NegPy` @ 0.71.1, CI, `uv.lock` |
 | **M10** Bundle | **Done** (superseded) | Was PyInstaller bundle; release is Swift-only; NegPy dev oracle only |
 | M11 | **Done** | DnD edge cases verified; ⇧C crop shortcut; crop overlay sync on 90° rotate |
-| **M12** Performance | **In progress** | Phase 4 transport done (JPEG preview IPC); Phase 5 instant revisit done |
+| **M12** Performance | **Done** | Phases 0–5 done (JPEG preview IPC, instant revisit); manual benches on a real ≥20 MP scan done |
 | **M13** Scratch Tool | **Done** | Polyline scratch/hair heal; sidebar Scratch panel; ⇧S; M13b ⌘Z undo last heal |
 | **M14** Batch export | **Done** | Sheet scope + tests — [docs/BATCH_EXPORT.md](docs/BATCH_EXPORT.md) |
 | **M15** Zone tone controls | **Done** | Shadows/Highlights Density + Shadows/Highlights Grade (ISO-R split grade), same as NegPy Tone panel |
@@ -35,9 +35,10 @@ NegPy **0.71.1** oracle pin (bumped from 0.70.0 with the native port of NegPy's 
 | **M17** Auto-orient (people and pets) | **In** (automated) | NegSwift-only, not in NegPy. `AutoOrient` (Vision on a quick 512 px positive of the `open` detection buffer) picks the quarter turn before auto crop, once per new scan: face roll first, human body pose (neck and shoulders, all four orientations) when no face settles it, then animal body pose (lying or standing cats and dogs, body across the frame head-up) when the animal recognizer finds one. Frames without people or pets stay as scanned. Preferences **Turn people and pets upright**, on by default. Swift backend only; sidecar extras `negswift_auto_orient` / `negswift_auto_orient_checked`. |
 | **M18** Roll-average parity | **Done** | Swift engine renders with the roll baseline a NegPy desktop sidecar carries (`use_luma_average` / `use_color_average` + `locked_floors` / `locked_ceils`), the roll Cast average (`use_cast_average` / `locked_neutral_axis`, C-41) and manual D-min/D-max. `RollBaseline.swift`; `make compare-m18`. Human rows done. See §7 M18 |
 | **M19** Match frames on this roll | **Dropped** (2026-12-12) | Built and tested, then removed: a roll baseline overrides per-frame Auto Density, which already suits each frame, and threw well-exposed frames off. Roll matching stays a NegPy desktop feature; NegSwift renders its result (M18). See §7 M19 |
-| **S0–S15** Native Swift engine | **S13 done** (human + optional S13l) | S13a–m done (through export perf). Optional **S13l** (Metal dust / autocrop / histograms) only if profiling shows hot CPU stages. S14 RAW look is in. S15 Square First (rotation only) is in. Crop Offset (`autocrop_offset`) is NegPy's active ROI: it insets a frame with no crop too, and the meters read the inset region (`make compare-crop-offset`). `crop_to_valid` is not ported. See §14 |
+| **M21** Hold to compare + clipping overlay | **In progress** | Hold to compare done: hold `\` for default settings at the same framing (Swift-only, memoized per frame). Clipping overlay planned. See §7 M21 |
+| **S0–S15** Native Swift engine | **S13 done** | S13a–m done (through export perf), human rows done. Optional **S13l** (Metal dust / autocrop / histograms) only if profiling shows hot CPU stages. S14 RAW look is in. S15 Square First (rotation only) is in. Crop Offset (`autocrop_offset`) is NegPy's active ROI: it insets a frame with no crop too, and the meters read the inset region (`make compare-crop-offset`). `crop_to_valid` is not ported. See §14 |
 
-**Resume here:** **M12 manual benches** on a real ≥20 MP scan ([docs/PERFORMANCE.md](docs/PERFORMANCE.md)); **S13 human rows** in [docs/MANUAL_TEST_CHECKLIST.md](docs/MANUAL_TEST_CHECKLIST.md) § S13; then **release smoke** (M10 checklist) and sign/notarize per [docs/RELEASE.md](docs/RELEASE.md). Native engine **S13m** export perf is in (`target_px` prints at export long edge, reuses preview cache, `make compare-s9-target`, `ExportPerfTests`). Full-res `original` export and JPEG/TIFF encode still use CPU readback by design.
+**Resume here:** **release smoke** (M10 checklist) and sign/notarize per [docs/RELEASE.md](docs/RELEASE.md). Native engine **S13m** export perf is in (`target_px` prints at export long edge, reuses preview cache, `make compare-s9-target`, `ExportPerfTests`). Full-res `original` export and JPEG/TIFF encode still use CPU readback by design.
 
 **Verify:** `make test` · `make build-app` (Swift default; no `make sync` required) · `make build-release` · copy `.app` to Mac without Python.
 
@@ -265,7 +266,8 @@ Preview responses use **PNG bytes (base64)** in v1 for simplicity; Milestone 7+ 
 - Persist edits (`.negpy` sidecar; optional same DB path as NegPy)
 - **Retouch (M13):** scratch tool — click polyline along scratch/hair; commits to NegPy `manual_heal_strokes` (see [§7 M13](#m13--scratch-tool-planned))
 - **Copy / paste adjustments (M20):** paste chosen groups from one frame onto the selection
-- **Planned:** hold to compare and clipping overlay (M21); watch a folder while scanning (M22)
+- **Hold to compare (M21):** hold `\` to see the frame at default settings with the same framing
+- **Planned:** clipping overlay (M21); watch a folder while scanning (M22)
 
 ### Deferred (open in full NegPy)
 
@@ -528,7 +530,7 @@ cd NegSwift/Engine && uv sync && uv run negswift-engine info
 
 ---
 
-### M12 — Performance (NegSwift-local)
+### M12 — Performance (NegSwift-local) ✅
 
 Improve preview latency, frame-switch time, and memory without forking NegPy pipeline math or waiting on upstream API changes. All work stays in `Engine/negswift_engine/`, `App/`, and `docs/ENGINE_PROTOCOL.md` (transport only).
 
@@ -1078,14 +1080,16 @@ When Process & Auto is not pasted and a target has no sidecar, process-mode auto
 
 ---
 
-### M21 — Hold to compare and clipping overlay (planned)
+### M21 — Hold to compare and clipping overlay (in progress)
 
 **Why:** you cannot see what your sliders did without undoing them, and clipped shadows on a scan often go unnoticed until the print is done.
 
-- **Hold to compare:** while a key is held (proposed `\`), the canvas shows the frame at default edit state (autos on, sliders neutral, same crop and rotation). Let go to see the edit again. Render the default once per frame and memoize it beside the edit preview; no new image math.
+- **Hold to compare (done):** while `\` is held, the canvas shows the frame at default edit state (autos on, sliders neutral, no heal strokes, dust removal as in Preferences) with the frame's own process mode, crop, turn, flip and Fine Rotation. A **Before · Default Settings** badge shows at the top of the canvas. Let go to see the edit again. The default print renders once per frame and is memoized beside the edit preview (`compareMemo`); its fingerprint holds only process mode and framing, so slider edits keep it valid. Off while the crop or scratch tool is on; a frame switch, a tool, or the window losing focus ends it. `FrameEditState.compareBaseline`, `CompareKeyMonitorView`; `HoldToCompareTests`. Swift-only; no engine or protocol change.
 - **Clipping overlay:** a View toggle that tints pixels at 0 or 255 in the displayed preview (shadows blue, highlights red). It reads display pixels only, so it lives in `App/` without touching pipeline math.
 
-**Open questions:** compare against defaults or against the sidecar as last opened; whether the overlay needs per-channel clipping or luma only.
+**Decided:** compare is against defaults, not the sidecar as last opened (defaults also show what autos alone give).
+
+**Open question:** whether the overlay needs per-channel clipping or luma only.
 
 **Testing:** memo key unit tests; overlay mask on a synthetic image; manual A/B on a real scan.
 
@@ -1210,16 +1214,16 @@ NegSwift is **macOS-only**. `Packages/NegSwiftEngine` exists to replace the Pyth
 
 ## 13. Immediate next steps
 
-1. **M12 manual:** Navigate A→B→A on real scan ≥ 20 MP; record `frame_switch_revisit_ms` and JPEG transport baselines.
+1. **M12 manual:** Navigate A→B→A on real scan ≥ 20 MP; record `frame_switch_revisit_ms` and JPEG transport baselines. — **Done**
 2. **Release smoke (parallel):** Manual M10 checklist on a Mac without system Python — `make build-release`, copy `.app`, import → render → export (see `docs/MANUAL_TEST_CHECKLIST.md` M10).
 3. **M15:** Wire zone tone sliders (shadows/highlights density + ISO-R split grade) per §7 M15. — **Done**
 4. **Ship:** Sign and notarize per `docs/RELEASE.md` when ready to distribute.
 5. **M16:** Build-time engine selection — **Done**. See §7 M16, [docs/ENGINE_SELECTION.md](docs/ENGINE_SELECTION.md).
-6. **Native engine S13:** **S13a–m done**; optional **S13l** if profiling shows hot CPU stages. Close remaining human rows in the checklist. See §14.
+6. **Native engine S13:** **Done** (S13a–m and human rows); optional **S13l** if profiling shows hot CPU stages. See §14.
 7. **M18:** Roll-average parity — **Done**. See §7 M18.
 8. ~~**M19:** Match Frames on This Roll~~ — dropped. See §7 M19.
 9. **M20:** Copy and paste adjustments — **Done**. See §7 M20.
-10. **M21 / M22:** Hold to compare + clipping overlay; watch a folder while scanning — planned.
+10. **M21 / M22:** Hold to compare — **Done**; clipping overlay and watch a folder while scanning — planned.
 
 ---
 
@@ -1246,7 +1250,7 @@ S13 phase cards live in this section. Human rows are in [`docs/MANUAL_TEST_CHECK
 | **S10b** | Optical dust | **Done** — Preferences toggle vs Python on a dirty scan |
 | **S11** | Autocrop detect-once | **Done** — holder fixture + detect-once stdio; human holder-scan A/B done. The film box ports NegPy's consensus detector (`FilmBoundsDetect`, `negpy_core` `detect.rs`) |
 | **S12** | Metal (optional) | **Done** — CPU-vs-Metal MAE (`make compare-s12`); slider feel on ~20 MP. Not a look gate. |
-| **S13** | Interactive + first-load performance | **Done** (automated) — S13a–m shipped. **S13l** optional (Metal dust / autocrop / histograms if profiling shows hot CPU stages). Human checklist rows remain. Not a look gate except S13i X-Trans PPG (keep S8/S14 MAE). |
+| **S13** | Interactive + first-load performance | **Done** — S13a–m shipped; human checklist rows done. **S13l** optional (Metal dust / autocrop / histograms if profiling shows hot CPU stages). Not a look gate except S13i X-Trans PPG (keep S8/S14 MAE). |
 | **S14** | Camera RAW (LibRaw) | **Done** — sensor-native linear for NegPy’s camera RAW list; ImageIO is not the look path. Preview/thumb uses LibRaw `half_size` (Bayer) like NegPy |
 | **S15** | Square First (auto straighten), rotation only | **In** (automated) — `FrameSkew` ports NegPy `skew.py` film/gate edge fit (RANSAC, NumPy PCG64, rotation-only solve) into `Autocrop.resolveArmed`; no keystone in lite. The fit starts square, then again from the angle it finds (NegPy uses LSD angles); a self-consistent start sweep runs only when no opposite pair is found. The film box is the S11 consensus detector, as in NegPy. No profile-line fallback (those fits cannot pass the trust gate). `make compare-s15 --scan …` reports real scans (not gated). Preferences toggle **Straighten to film edges**, on by default for new scans. Gate: `make compare-s15` (angle Δ ≤ 0.1° vs NegPy `squared_geometry`, keystone off) + `FrameSkewTests` |
 
@@ -1270,7 +1274,7 @@ Sequence: **S13d → S13e → S13f → S13g** in parallel with **S13i → S13h �
 | **S13h** | GPU present, no float readback | **Done** — in-process present is Adobe RGB `CIImage` / `CGImage` from an `rgba16Float` IOSurface (`LiteKernels.metallib`, reused ping/pong). First present does not `getBytes` the float working set; slider upload/download stays 0 (`GPUPresentTests`). CPU-vs-Metal MAE unchanged. Export / CLI stay encoded readback. |
 | **S13i** | RAW decode | **Done** — X-Trans preview is PPG (1-pass Markesteijn), not AHD. One `libraw` handle per file shares `open`/`unpack` (`RawSessionCache`). Keep LibRaw OpenMP on the selected frame (do not pin `OMP_NUM_THREADS=1`). `RawDecodeTests`; S14 MAE oracles stay closed. |
 | **S13j** | Queue split and prefetch | **Done** — TIFF/JPEG decode in parallel; RAW serial. Selected-frame preview outranks strip. Neighbor prefetch loads linear buffers (`QueuePrefetchTests`). |
-| **S13k** | Longer-lived caches | **Done** — `ProcessedPreviewDiskCache` (path + mtime + sidecar + config fingerprint) under `~/Library/Application Support/NegSwift/processed_previews`. Reprint / linear / Metal working sets raised (16 / 16+1.2 GB / 12). `ProcessedPreviewDiskCacheTests`. Human quit/reopen row still open. |
+| **S13k** | Longer-lived caches | **Done** — `ProcessedPreviewDiskCache` (path + mtime + sidecar + config fingerprint) under `~/Library/Application Support/NegSwift/processed_previews`. Reprint / linear / Metal working sets raised (16 / 16+1.2 GB / 12). `ProcessedPreviewDiskCacheTests`. Human quit/reopen row done. |
 | **S13l** | Later GPU stages (optional) | Metal dust / autocrop / histograms only if Instruments still shows those CPU stages hot after S13d–h. UX knobs (Fast 1200, defer autocrop, process-mode from splash) were tried and dropped. Optional; profile first. |
 | **S13m** | Export performance | **Done** — `target_px` calls `renderPrint(longEdgePx: export_target_long_edge_px)` (not full-res-then-shrink); a crop or rotation that leaves the print short of the target renders again at a scaled decode edge (full-res last), so the final resize never enlarges a cropped print; reuses settled preview linear / reprint cache when export edge ≤ preview edge; logs `native_export_ms` under `NEGSWIFT_PERF_LOG`; `make compare-s9-target` + `ExportPerfTests`. Full-res `original` export keeps AHD on RAW. Gate: dimensions + MAE — not a new look milestone. |
 
@@ -1329,4 +1333,4 @@ flowchart LR
   M5 --> M22
 ```
 
-M1–M3 require no Swift. M4 is the first end-to-end user-visible app. **M9b blocks M10** — submodule pin before bundling. **M12** is independent of release signing; run measurement (Phase 0) before optimization PRs. **M15** is Swift-only UI on top of M6 controls — no engine work. **M16** depends on S14 (Swift default is shippable). Native engine **S0–S14** is a parallel track (§14); S11 depends on S6 stored-crop, S12–S14 depend on S4a goldens. **S13** automated gates are closed; human rows and optional **S13l** remain.
+M1–M3 require no Swift. M4 is the first end-to-end user-visible app. **M9b blocks M10** — submodule pin before bundling. **M12** is independent of release signing; run measurement (Phase 0) before optimization PRs. **M15** is Swift-only UI on top of M6 controls — no engine work. **M16** depends on S14 (Swift default is shippable). Native engine **S0–S14** is a parallel track (§14); S11 depends on S6 stored-crop, S12–S14 depend on S4a goldens. **S13** is done (automated gates and human rows); only optional **S13l** remains.
